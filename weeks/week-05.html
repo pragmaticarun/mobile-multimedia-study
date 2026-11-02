@@ -1,0 +1,677 @@
+<!doctype html><html lang="en-IN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 5: Containers vs Codecs, FFmpeg exercises &amp; Level 1 checkpoint — Mobile Multimedia Study</title>
+<link rel="stylesheet" href="../assets/pygments.css"><link rel="stylesheet" href="../assets/content.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script defer src="../assets/app.js"></script></head><body><div class="topbar"><div class="inner">
+<a class="brand" href="../index.html">Mobile Multimedia Study<small>52-week roadmap</small></a>
+<nav><a href="week-01.html">W1</a><a href="week-02.html">W2</a><a href="week-03.html">W3</a><a href="week-04.html">W4</a><a href="week-05.html">W5</a><a href="../index.html">Roadmap</a></nav></div><div class="readbar"></div></div>
+<section class="wk-hero"><div class="inner">
+  <div class="kicker">Week 5 of 52 · Phase 1 — Foundations (weeks 1–5)</div>
+  <h1>Containers vs Codecs, FFmpeg exercises &amp; Level 1 checkpoint</h1>
+  <div class="meta"><span><span class="badge b-sent">SENT</span></span><span>Tutorial § 1.5 Containers vs Codecs, 1.6 Practical Exercises, 1.7 Pitfalls, 1.8 Checkpoint</span>
+    <span>Sent: 2026-11-02</span><span>Study time: 8–10 hours</span></div>
+  <p class="summary">What a container does that a codec does not — tracks, timescales, sample tables, codec configuration and metadata — explored by reading MP4 boxes byte by byte, comparing MP4, MOV, Matroska/WebM, MPEG-TS, Ogg and ADTS, measuring remux vs transcode, comparing H.264/HEVC/VP9/AV1 and AAC/Opus fairly, and finishing Phase 1 with the Level 1 checkpoint and your &quot;media facts&quot; notebook.</p>
+  <div class="actions">
+    <a class="btn" href="../pdf/Week05_Containers_vs_Codecs_Level1_Checkpoint.pdf" download>⬇ Download PDF · 19 pages</a>
+    <button class="btn secondary" id="mark-done" type="button">Mark week as completed</button>
+    <span id="items-progress" style="color:#4b5563;font-size:.92rem"></span>
+  </div>
+</div></section>
+<div class="layout">
+  <aside class="toc"><h4>On this page</h4><ol><li class="l2"><a href="#how-to-use-this-guide">How to use this guide</a></li><li class="l2"><a href="#1-codec-vs-container">1. Codec vs container</a></li><li class="l2"><a href="#2-inside-mp4-iso-base-media-file-format">2. Inside MP4 (ISO base media file format)</a></li><li class="l3"><a href="#21-boxes">2.1 Boxes</a></li><li class="l3"><a href="#22-the-sample-tables-how-a-player-finds-frame-n">2.2 The sample tables: how a player finds frame n</a></li><li class="l3"><a href="#23-where-moov-lives-faststart">2.3 Where moov lives: +faststart</a></li><li class="l3"><a href="#24-fragmented-mp4-and-cmaf">2.4 Fragmented MP4 and CMAF</a></li><li class="l2"><a href="#3-the-other-containers">3. The other containers</a></li><li class="l3"><a href="#31-overhead-measured">3.1 Overhead, measured</a></li><li class="l3"><a href="#32-mpeg-ts-anatomy">3.2 MPEG-TS anatomy</a></li><li class="l2"><a href="#4-bitstream-formats-codec-configuration-and-remuxing">4. Bitstream formats, codec configuration and remuxing</a></li><li class="l3"><a href="#41-annex-b-vs-length-prefixed-nal-units">4.1 Annex B vs length-prefixed NAL units</a></li><li class="l3"><a href="#42-codec-strings-profiles-and-levels">4.2 Codec strings, profiles and levels</a></li><li class="l3"><a href="#43-remux-vs-transcode-measured">4.3 Remux vs transcode, measured</a></li><li class="l3"><a href="#44-mobile-muxing-and-demuxing-apis">4.4 Mobile muxing and demuxing APIs</a></li><li class="l2"><a href="#5-the-codec-landscape">5. The codec landscape</a></li><li class="l3"><a href="#51-comparing-codecs-fairly-measured">5.1 Comparing codecs fairly, measured</a></li><li class="l3"><a href="#52-audio-aac-vs-opus-at-64-kbits">5.2 Audio: AAC vs Opus at 64 kbit/s</a></li><li class="l2"><a href="#6-containers-on-your-phone">6. Containers on your phone</a></li><li class="l2"><a href="#7-hands-on-exercises">7. Hands-on exercises</a></li><li class="l3"><a href="#exercise-a-read-the-boxes">Exercise A — Read the boxes</a></li><li class="l3"><a href="#exercise-b-remux-vs-transcode">Exercise B — Remux vs transcode</a></li><li class="l3"><a href="#exercise-c-equal-settings-vs-equal-quality">Exercise C — Equal settings vs equal quality</a></li><li class="l3"><a href="#exercise-d-audio-in-different-envelopes">Exercise D — Audio in different envelopes</a></li><li class="l3"><a href="#exercise-e-inside-mpeg-ts-and-annex-b">Exercise E — Inside MPEG-TS and Annex B</a></li><li class="l3"><a href="#exercise-f-device-lab-your-phones-recordings-phase-1-deliverable">Exercise F — Device lab: your phone&#x27;s recordings (Phase 1 deliverable)</a></li><li class="l2"><a href="#8-level-1-checkpoint">8. Level 1 checkpoint</a></li><li class="l2"><a href="#9-common-pitfalls">9. Common pitfalls</a></li><li class="l2"><a href="#10-self-test">10. Self-test</a></li><li class="l2"><a href="#11-further-reading">11. Further reading</a></li><li class="l2"><a href="#answer-key">Answer key</a></li></ol></aside>
+  <article class="content" data-week="5"><h2 id="how-to-use-this-guide">How to use this guide</h2>
+<p>This guide expands sections <strong>1.5–1.8</strong> of the tutorial and closes <strong>Phase 1 — Foundations</strong>. Weeks 1–4 were about what is <em>inside</em> a stream: samples, pixels, frames, timestamps, and how codecs compress them. This week is about the <em>envelope</em>: how encoded streams are stored, indexed, timed and labelled in a file — and why "this MP4 won't play" is almost never about MP4. Every number below was measured with FFmpeg 7.1 on a 10-second 1280 × 720, 30 fps test clip (the same <code>testsrc2</code> + <code>mandelbrot</code> clip as Week 4, with film-grain-like noise, plus a stereo 48 kHz chord as audio). The "master" file is that clip encoded once with libx264 CRF 23 + AAC 128 kbit/s in Matroska (5 346 855 bytes). Your numbers will differ; the patterns should not.</p>
+<table>
+<thead>
+<tr>
+<th>Session</th>
+<th>Suggested activity</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Sections 1–2: codec vs container, the MP4 box structure. Exercise A.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sections 3–4: other containers, bitstream formats, codec configuration. Exercises B and E.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Section 5: the codec landscape and fair comparisons. Exercises C and D.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Section 6 and Exercise F: device lab with your phone's recordings.</td>
+<td>1.5 h</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Section 8: Level 1 checkpoint, self-test, and finish your Phase 1 notebook.</td>
+<td>1.5–2 h</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Learning objectives.</strong></p>
+<ol>
+<li>Explain precisely what belongs to a codec and what belongs to a container, and predict whether a conversion needs a remux or a transcode.</li>
+<li>Read the box tree of an MP4 file and explain <code>ftyp</code>, <code>moov</code>, <code>trak</code>, <code>mdhd</code>, <code>stsd</code>, <code>stts</code>, <code>ctts</code>, <code>stss</code>, <code>stsc</code>, <code>stsz</code>, <code>stco</code> and <code>mdat</code>.</li>
+<li>Explain <code>+faststart</code>, fragmented MP4 and CMAF, and when each is needed.</li>
+<li>Compare MP4/MOV, Matroska/WebM, MPEG-TS, Ogg and ADTS by structure, overhead and use.</li>
+<li>Distinguish Annex B from length-prefixed (AVCC) H.264/HEVC, and <code>hvc1</code> from <code>hev1</code>.</li>
+<li>Compare codecs fairly — at matched quality, not at "suggested settings".</li>
+<li>Answer the eight Level 1 checkpoint questions without notes.</li>
+</ol>
+<h2 id="1-codec-vs-container">1. Codec vs container</h2>
+<p>A <strong>codec</strong> turns one raw stream into an <strong>elementary stream</strong> — a sequence of compressed access units (one per video frame or audio frame) — and back. A <strong>container</strong> (a <em>format</em>, produced by a <em>muxer</em> and read by a <em>demuxer</em>) stores one or more elementary streams as <strong>tracks</strong>, and adds everything a player needs to use them:</p>
+<ul>
+<li><strong>Timing</strong> — a timescale per track and a decode/presentation time for every sample (the PTS/DTS of Week 3).</li>
+<li><strong>An index</strong> — where each sample lives in the file, how big it is, and which samples are keyframes, so a player can seek without scanning.</li>
+<li><strong>Codec configuration</strong> — the parameters a decoder needs before the first frame: H.264/HEVC parameter sets (SPS/PPS/VPS), the AAC <em>AudioSpecificConfig</em>, Opus header.</li>
+<li><strong>Interleaving</strong> — video and audio samples stored in alternating chunks so a player reading sequentially gets both at once.</li>
+<li><strong>Metadata</strong> — rotation, language, creation time, location, chapter marks, and sometimes encryption (DRM) information.</li>
+</ul>
+<figure id="fig-5-1"><img src="../figures/w05_codec_container.svg" alt="A codec produces elementary streams; the container wraps them with timing, an index, codec configuration and metadata." loading="lazy"><figcaption><b>Figure 5.1</b> — A codec produces elementary streams; the container wraps them with timing, an index, codec configuration and metadata.</figcaption></figure>
+<p>The tutorial's analogy: the codec is the <em>language</em> a letter is written in; the container is the <em>envelope</em> holding several letters plus delivery instructions. Two practical consequences follow:</p>
+<ul>
+<li><strong>The extension tells you the container, not the codec.</strong> An <code>.mp4</code> can hold H.264, HEVC, AV1 or even MPEG-4 Part 2 video. "The MP4 doesn't play" usually means "this device has no decoder for the codec inside" (or the profile/level is too high).</li>
+<li><strong>Changing only the container is cheap and lossless</strong> — a <strong>remux</strong> copies the compressed samples into a new envelope (<code>ffmpeg -c copy</code>). Changing the codec, resolution, bitrate or frame rate means <strong>transcoding</strong>: decode to raw frames and re-encode, which is slow and lossy (section 4.3).</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">FFmpeg vocabulary</p>
+<p><code>-f</code> names a container (FFmpeg calls it a <em>format</em>: <code>mp4</code>, <code>matroska</code>, <code>mpegts</code>); <code>-c:v</code>/<code>-c:a</code> name a codec or encoder (<code>libx264</code>, <code>aac</code>, <code>copy</code>). <code>ffmpeg -formats</code> lists containers, <code>ffmpeg -codecs</code> lists codecs, <code>ffmpeg -encoders</code>/<code>-decoders</code> the implementations your build has. Bitstream filters (<code>-bsf</code>) rewrite an elementary stream's <em>packaging</em> without decoding it.</p>
+</div>
+<h2 id="2-inside-mp4-iso-base-media-file-format">2. Inside MP4 (ISO base media file format)</h2>
+<p>MP4 is defined by ISO/IEC 14496-14 on top of the <strong>ISO base media file format</strong> (ISO BMFF, ISO/IEC 14496-12), which also underlies MOV's descendants, 3GP, HEIF/HEIC images, CMAF and DASH segments. Phones record MP4 (Android) or MOV (iPhone), and Android's <code>MediaMuxer</code> and iOS's <code>AVAssetWriter</code> write them, so this is the container you will meet most.</p>
+<h3 id="21-boxes">2.1 Boxes</h3>
+<p>An ISO BMFF file is a sequence of <strong>boxes</strong> (Apple calls them <em>atoms</em>). Every box starts with a 4-byte big-endian <strong>size</strong> (including the header) and a 4-byte <strong>type</strong> such as <code>moov</code>; a size of 1 means a 64-bit size follows, and 0 means "to the end of the file". Some boxes contain only child boxes, so the file is a tree. This is the measured tree of the master file remuxed to MP4 (<code>ffmpeg -i master.mkv -c copy remux.mp4</code>), printed by the script in Exercise A (offset, size, type):</p>
+<div class="highlight"><pre><span></span><code>         0         32  ftyp  major=isom compatible=['isom', 'iso2', 'avc1', 'mp41']
+        32          8  free
+        40    5340471  mdat
+   5340511      14024  moov
+   5340519        108    mvhd
+   5340627       7034    trak                       &lt;- video track
+   5340635         92      tkhd
+   5340727         48      edts
+   5340735         40        elst
+   5340775       6886      mdia
+   5340783         32        mdhd  timescale=16000 duration=160000 (10.000 s)
+   5340815         45        hdlr
+   5340860       6801        minf
+   5340924       6737          stbl
+   5340932        193            stsd
+   5340948        177              avc1  (sample entry = codec)
+   5341034         55                avcC
+   5341125       1624            stts  entries=201
+   5342749         24            stss  entries=2
+   5342773       2416            ctts  entries=300
+   5345189         40            stsc
+   5345229       1220            stsz  entries=300
+   5346449       1212            stco  entries=299
+   5347661       6777    trak                       &lt;- audio track
+   ...
+   5347805         32        mdhd  timescale=48000 duration=481256 (10.026 s)
+   5347966        110              mp4a  (sample entry = codec)
+   5348002         54                esds
+   5351272       1900            stsz  entries=470
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Box</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ftyp</code></td>
+<td>File type: a <em>major brand</em> and compatible brands (<code>isom</code>, <code>mp41</code>, <code>qt</code> for MOV, <code>iso5</code>/<code>iso6</code> for fragmented, <code>cmfc</code> for CMAF). Tells a reader which specs the file follows.</td>
+</tr>
+<tr>
+<td><code>mdat</code></td>
+<td>Media data: the compressed samples themselves, with no structure a decoder can use on its own. 99.7% of this file.</td>
+</tr>
+<tr>
+<td><code>moov</code></td>
+<td>Movie header: everything needed to interpret <code>mdat</code> — 14 024 bytes here (0.26% of the file).</td>
+</tr>
+<tr>
+<td><code>mvhd</code> / <code>tkhd</code></td>
+<td>Movie and track headers: duration, creation time, track dimensions and the <strong>display matrix</strong> (rotation).</td>
+</tr>
+<tr>
+<td><code>elst</code></td>
+<td>Edit list: maps the track's media timeline onto the movie timeline — used to hide encoder priming and B-frame start delay.</td>
+</tr>
+<tr>
+<td><code>mdhd</code></td>
+<td>Media header: the track's <strong>timescale</strong> (ticks per second) and duration. Video here uses 16 000 ticks/s, audio 48 000 (= the sample rate).</td>
+</tr>
+<tr>
+<td><code>hdlr</code></td>
+<td>Handler: <code>vide</code>, <code>soun</code>, <code>subt</code>, <code>meta</code>…</td>
+</tr>
+<tr>
+<td><code>stsd</code></td>
+<td>Sample description: the <strong>codec</strong> (<code>avc1</code>, <code>hvc1</code>, <code>av01</code>, <code>mp4a</code>, <code>Opus</code>…) plus its configuration box (<code>avcC</code> with SPS/PPS, <code>esds</code> with the AAC AudioSpecificConfig).</td>
+</tr>
+<tr>
+<td><code>stts</code>, <code>ctts</code>, <code>stss</code>, <code>stsc</code>, <code>stsz</code>, <code>stco</code>/<code>co64</code></td>
+<td>The <strong>sample tables</strong> (next section).</td>
+</tr>
+<tr>
+<td><code>udta</code> / <code>meta</code></td>
+<td>User data: encoder name, title, location (<code>©xyz</code>), Apple/Android-specific keys.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22-the-sample-tables-how-a-player-finds-frame-n">2.2 The sample tables: how a player finds frame <em>n</em></h3>
+<figure id="fig-5-2"><img src="../figures/w05_sample_tables.svg" alt="The sample tables answer &quot;where are the bytes of sample n, and when is it shown?&quot;." loading="lazy"><figcaption><b>Figure 5.2</b> — The sample tables answer &quot;where are the bytes of sample n, and when is it shown?&quot;.</figcaption></figure>
+<ul>
+<li><strong><code>stts</code></strong> (decoding time-to-sample) — run-length list of sample durations; summing them gives each sample's DTS. Constant-frame-rate video compresses to a single entry; this file has 201 entries because the timestamps of 30 fps in a 1/16000 timescale alternate between 533 and 534 ticks.</li>
+<li><strong><code>ctts</code></strong> (composition offsets) — PTS − DTS for each sample. Present only when frames are reordered (B-frames, Week 4): 300 entries here.</li>
+<li><strong><code>stss</code></strong> (sync samples) — which samples are keyframes. 2 entries here: frames 1 and 151 in MP4's 1-based numbering — exactly the I-frames x264 placed at frame 0 and the scene cut. If <code>stss</code> is absent, <em>every</em> sample is a sync sample (typical for audio).</li>
+<li><strong><code>stsc</code></strong> + <strong><code>stco</code></strong> — samples are grouped into <strong>chunks</strong>; <code>stsc</code> says how many samples each chunk has, <code>stco</code> (or 64-bit <code>co64</code> for files over 4 GB) gives each chunk's file offset.</li>
+<li><strong><code>stsz</code></strong> — the size of every sample in bytes.</li>
+</ul>
+<div class="admonition example">
+<p class="admonition-title">Worked example — locating the first video frame</p>
+<p><code>stco</code> says the first video chunk starts at byte 48 (just after the 8-byte <code>mdat</code> header at offset 40). <code>stsz</code> says the first sample is 25 841 bytes. So the IDR frame occupies bytes 48–25 888. FFprobe agrees: its first video packet has <code>pos=48 size=25841</code>, DTS = −736 and PTS = 336 ticks of 1/16000 s (−46 ms and 21 ms). The next byte, 25 889, starts the second video sample (19 682 bytes), and at byte 45 571 the first <strong>audio</strong> chunk begins — that is the interleaving.</p>
+<p>Why is PTS 21 ms, not 0? The AAC encoder adds <strong>1024 samples of priming</strong> (decoder delay) at the start of the audio. 1024 / 48 000 = <strong>21.3 ms</strong>. The edit list shifts the timeline so that audio and video stay in sync once the priming is trimmed; ffprobe reports <code>start_time=0.021</code> for the video stream.</p>
+</div>
+<h3 id="23-where-moov-lives-faststart">2.3 Where <code>moov</code> lives: <code>+faststart</code></h3>
+<p>FFmpeg's MP4 muxer writes <code>mdat</code> first (it does not know the sample sizes until encoding ends) and <code>moov</code> at the end. A player streaming the file over HTTP must fetch the end of the file before it can show anything — a seek request, or a whole download if the server does not support range requests. <code>-movflags +faststart</code> rewrites the file afterwards with <code>moov</code> first. The two files are <strong>byte-for-byte the same size</strong> (5 354 535 bytes); only the order differs.</p>
+<figure id="fig-5-3"><img src="../figures/w05_mp4_layout.svg" alt="The same samples in three MP4 layouts." loading="lazy"><figcaption><b>Figure 5.3</b> — The same samples in three MP4 layouts.</figcaption></figure>
+<div class="admonition note">
+<p class="admonition-title">Mobile note</p>
+<p>Android's <code>MediaMuxer</code> and the camera apps generally write <code>moov</code> at the end too (it is written when you call <code>stop()</code>). If the app is killed before <code>stop()</code>, there is no <code>moov</code> — and the recording is unplayable even though all the frames are on disk in <code>mdat</code>. Fragmented MP4 (next) and periodic "moov checkpoints" are how robust recorders avoid that. On iOS, <code>AVAssetWriter</code> exposes <code>shouldOptimizeForNetworkUse</code> (moov at the front) and <code>movieFragmentInterval</code> (fragments while recording, then consolidated).</p>
+</div>
+<h3 id="24-fragmented-mp4-and-cmaf">2.4 Fragmented MP4 and CMAF</h3>
+<p>A <strong>fragmented MP4</strong> has a short <code>moov</code> with no samples (just track descriptions and an <code>mvex</code> box), followed by repeating <strong><code>moof</code> + <code>mdat</code></strong> pairs. Each movie fragment (<code>moof</code>) carries the sample tables for just its own <code>mdat</code>. Measured with <code>-movflags +frag_keyframe+empty_moov+default_base_moof</code>: <code>moov</code> shrank to 1 210 bytes, the file had two fragments (one per keyframe: frames 0–149 and 150–299), plus an <code>mfra</code> random-access index at the end — and the total size was 5 349 585 bytes, <em>smaller</em> than the regular MP4.</p>
+<p>Fragments can be written and played as they are produced, which makes fragmented MP4 the basis of live streaming and of crash-safe recording. <strong>CMAF</strong> (Common Media Application Format, ISO/IEC 23000-19) standardises fragmented-MP4 segments so the <em>same</em> media segments can be served by both <strong>HLS</strong> (Apple) and <strong>MPEG-DASH</strong> — you will package them in Phase 2.</p>
+<h2 id="3-the-other-containers">3. The other containers</h2>
+<table>
+<thead>
+<tr>
+<th>Container</th>
+<th>Structure</th>
+<th>Strengths</th>
+<th>Where you meet it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MP4 / ISO BMFF</strong></td>
+<td>Boxes; index in <code>moov</code> (or per-fragment <code>moof</code>)</td>
+<td>Universal on phones and browsers; fragmented form for streaming</td>
+<td>Android camera, <code>MediaMuxer</code>, web, HLS fMP4, DASH</td>
+</tr>
+<tr>
+<td><strong>QuickTime MOV</strong></td>
+<td>Atoms (ISO BMFF's ancestor); brand <code>qt</code></td>
+<td>Apple ecosystem; ProRes, PCM, rich metadata</td>
+<td>iPhone camera (<code>.MOV</code>, usually HEVC + AAC)</td>
+</tr>
+<tr>
+<td><strong>Matroska / WebM</strong></td>
+<td><strong>EBML</strong> — binary, XML-like elements with variable-length IDs and sizes; Clusters of SimpleBlocks; Cues index</td>
+<td>Holds almost anything (many audio/subtitle tracks, chapters, attachments); WebM = restricted profile with VP8/VP9/AV1 + Vorbis/Opus</td>
+<td>Downloads, screen recorders, WebRTC recordings (<code>MediaRecorder</code> in browsers), Android <code>MediaMuxer</code> WebM output</td>
+</tr>
+<tr>
+<td><strong>MPEG-2 TS</strong></td>
+<td>Fixed <strong>188-byte packets</strong> with a PID; PES packets inside; tables PAT/PMT</td>
+<td>Robust to loss and joining mid-stream; no global index needed</td>
+<td>Broadcast (DVB/ATSC), classic HLS <code>.ts</code> segments, IPTV</td>
+</tr>
+<tr>
+<td><strong>Ogg</strong></td>
+<td>Pages with checksums</td>
+<td>Simple, open</td>
+<td><code>.opus</code>, <code>.ogg</code> audio; Android <code>MediaMuxer</code> OGG output (API 29+)</td>
+</tr>
+<tr>
+<td><strong>ADTS</strong></td>
+<td>Each AAC frame gets a 7-byte header (9 with CRC)</td>
+<td>Self-synchronising raw AAC</td>
+<td><code>.aac</code> files, AAC inside TS</td>
+</tr>
+<tr>
+<td><strong>3GP / 3G2</strong></td>
+<td>ISO BMFF brands</td>
+<td>Legacy mobile (H.263, AMR)</td>
+<td>Old MMS videos; <code>MediaRecorder.OutputFormat.THREE_GPP</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="31-overhead-measured">3.1 Overhead, measured</h3>
+<p>The same master streams (H.264 4.14 Mbit/s + AAC 128 kbit/s, 10 s) remuxed with <code>-c copy</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Container</th>
+<th>Size (bytes)</th>
+<th>vs MKV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Matroska (<code>.mkv</code>, the master)</td>
+<td>5 346 855</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fragmented MP4</td>
+<td>5 349 585</td>
+<td>+0.05%</td>
+</tr>
+<tr>
+<td>MP4 (with or without <code>+faststart</code>)</td>
+<td>5 354 535</td>
+<td>+0.14%</td>
+</tr>
+<tr>
+<td>MOV</td>
+<td>5 354 586</td>
+<td>+0.14%</td>
+</tr>
+<tr>
+<td>MPEG-TS</td>
+<td>5 546 940</td>
+<td><strong>+3.7%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>File containers cost well under 1%. MPEG-TS costs more because every 188-byte packet repeats a 4-byte header, the last packet of each PES is padded, PES headers repeat timestamps, and the PAT/PMT tables are re-sent regularly so a receiver can join at any point. The overhead is larger in relative terms for low-bitrate streams — one reason HLS moved from TS to fragmented-MP4 segments.</p>
+<h3 id="32-mpeg-ts-anatomy">3.2 MPEG-TS anatomy</h3>
+<figure id="fig-5-4"><img src="../figures/w05_ts.svg" alt="A TS packet, and the packet mix of the measured file." loading="lazy"><figcaption><b>Figure 5.4</b> — A TS packet, and the packet mix of the measured file.</figcaption></figure>
+<p>Every TS packet starts with the <strong>sync byte 0x47</strong> and a 13-bit <strong>PID</strong> (packet identifier). PID 0 carries the <strong>PAT</strong> (program association table), which points to each program's <strong>PMT</strong> (program map table), which lists the PIDs of that program's elementary streams and their stream types (0x1B = H.264, 0x24 = HEVC, 0x0F = AAC in ADTS). FFmpeg used PID 4096 for the PMT and 256/257 for video/audio. Timestamps are on a <strong>90 kHz</strong> clock (33-bit PTS/DTS in the PES headers) and the <strong>PCR</strong> (program clock reference, 27 MHz) lets a broadcast receiver lock its clock to the sender's. FFmpeg's TS muxer starts timestamps at 1.4 s by default (<code>start_time=1.467</code> for video in the measured file) to leave room for negative DTS — another reason never to assume a stream starts at zero.</p>
+<h2 id="4-bitstream-formats-codec-configuration-and-remuxing">4. Bitstream formats, codec configuration and remuxing</h2>
+<h3 id="41-annex-b-vs-length-prefixed-nal-units">4.1 Annex B vs length-prefixed NAL units</h3>
+<p>H.264, HEVC and VVC bitstreams are made of <strong>NAL units</strong> (network abstraction layer): parameter sets (VPS/SPS/PPS), SEI messages, and coded slices. There are two ways to package them:</p>
+<figure id="fig-5-5"><img src="../figures/w05_annexb_avcc.svg" alt="The same H.264 NAL units in Annex B (start codes) and length-prefixed (AVCC) form." loading="lazy"><figcaption><b>Figure 5.5</b> — The same H.264 NAL units in Annex B (start codes) and length-prefixed (AVCC) form.</figcaption></figure>
+<ul>
+<li><strong>Annex B</strong> (named after the annex of the H.264 spec): each NAL unit is preceded by a <strong>start code</strong> <code>00 00 01</code> or <code>00 00 00 01</code>; parameter sets are sent <em>in-band</em>, usually before every IDR. Used by raw <code>.h264</code>/<code>.265</code> files, MPEG-TS and RTP-like transports — and by <strong>Android <code>MediaCodec</code> encoder output</strong>, whose first buffer (flagged <code>BUFFER_FLAG_CODEC_CONFIG</code>) holds SPS/PPS with start codes.</li>
+<li><strong>Length-prefixed (AVCC/HVCC)</strong>: each NAL unit is preceded by its length (normally 4 bytes, big-endian); the parameter sets are stored once in the <code>avcC</code>/<code>hvcC</code> box. Used by MP4, MOV and Matroska.</li>
+</ul>
+<p>Measured: the first sample of <code>remux.mp4</code> begins <code>00 00 02 af</code> — a length of 687 bytes, the x264 SEI message (it contains the encoder's version string and settings) — whereas the same stream extracted with <code>-bsf:v h264_mp4toannexb</code> begins <code>00 00 00 01 06 …</code> (start code + NAL type 6 = SEI), followed by SPS (type 7), PPS (type 8) and the IDR slice (type 5). Muxers convert between the two automatically when FFmpeg knows the target; when you write your own muxing code, forgetting this conversion is the classic "green frames / decoder error" bug.</p>
+<div class="admonition note">
+<p class="admonition-title">hvc1 vs hev1, avc1 vs avc3</p>
+<p>For HEVC in MP4, the sample entry <strong><code>hvc1</code></strong> means all parameter sets are in the <code>hvcC</code> box only; <strong><code>hev1</code></strong> allows them in-band too. Apple's players (Safari, AVFoundation, QuickTime) require <strong><code>hvc1</code></strong>, and FFmpeg writes <code>hev1</code> by default — hence the tutorial's <code>-tag:v hvc1</code>. H.264 has the same split with <code>avc1</code> vs <code>avc3</code>.</p>
+</div>
+<h3 id="42-codec-strings-profiles-and-levels">4.2 Codec strings, profiles and levels</h3>
+<p>Streaming manifests and browser APIs identify codecs by an RFC 6381 <strong>codec string</strong>. For H.264 it is <code>avc1.PPCCLL</code> in hex: profile_idc, constraint flags, level_idc. The master stream is <strong>High profile, level 3.1</strong> → profile 100 = 0x64, level 31 = 0x1F → <strong><code>avc1.64001f</code></strong>. The HLS example in the tutorial uses <code>avc1.640028</code> (High, level 4.0) and <code>mp4a.40.2</code> (MPEG-4 audio, object type 2 = AAC-LC). The <strong>profile</strong> says which coding tools may be used (Baseline/Main/High for H.264; Main/Main 10 for HEVC); the <strong>level</strong> caps resolution × frame rate and bitrate. A decoder advertises the highest profile/level it supports — on Android, via <code>MediaCodecInfo.CodecCapabilities.profileLevels</code> — and a stream above that may refuse to play even though the "codec" is supported.</p>
+<h3 id="43-remux-vs-transcode-measured">4.3 Remux vs transcode, measured</h3>
+<figure id="fig-5-6"><img src="../figures/w05_remux_transcode.svg" alt="Remuxing copies samples: 19× faster than re-encoding this clip and exactly as good as its input. Re-encoding cost 1.35 dB." loading="lazy"><figcaption><b>Figure 5.6</b> — Remuxing copies samples: 19× faster than re-encoding this clip and exactly as good as its input. Re-encoding cost 1.35 dB.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Command</th>
+<th>Time (10 s clip)</th>
+<th>PSNR vs lossless source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Original encode (master)</td>
+<td>libx264 CRF 23</td>
+<td>—</td>
+<td>39.04 dB</td>
+</tr>
+<tr>
+<td>Remux MKV → MP4</td>
+<td><code>-c copy</code></td>
+<td><strong>0.08 s</strong></td>
+<td><strong>39.04 dB</strong> (bit-identical video)</td>
+</tr>
+<tr>
+<td>Transcode MKV → MP4</td>
+<td>libx264 CRF 23 + AAC</td>
+<td>1.59 s</td>
+<td><strong>37.70 dB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>A remux is limited by disk speed, not CPU, so an hour-long film remuxes in seconds; a transcode of the same film takes minutes to hours and loses quality each generation (<strong>generation loss</strong>). Remuxing is possible whenever the target container supports the codecs: H.264/HEVC/AAC MKV → MP4 works; VP9 + Vorbis → MP4 does not work everywhere (Vorbis in MP4 is non-standard), and then you transcode only the incompatible stream (<code>-c:v copy -c:a aac</code>).</p>
+<div class="admonition warning">
+<p class="admonition-title">Pitfall — compare frames by index, not by timestamp</p>
+<p>The first time we measured the transcode it scored 29.8 dB — nonsense. Per-frame PSNR showed every third frame was being compared with the <em>wrong</em> frame: Matroska stores timestamps in <strong>milliseconds</strong> (33, 67, 100 ms…), so FFmpeg's frame-pairing logic matched them against the MP4's exact 1/30 s timestamps inconsistently. Re-timing both inputs by frame number (<code>setpts=N/30/TB</code>) gave the correct 37.70 dB. Timebases (Week 3) bite in tooling too.</p>
+</div>
+<h3 id="44-mobile-muxing-and-demuxing-apis">4.4 Mobile muxing and demuxing APIs</h3>
+<ul>
+<li><strong>Android:</strong> <code>MediaExtractor</code> demuxes (MP4, MKV/WebM, MPEG-TS, Ogg, 3GP, ADTS, WAV, FLAC…) and gives you samples plus a <code>MediaFormat</code> with the codec configuration in <code>csd-0</code>/<code>csd-1</code>. <code>MediaMuxer</code> writes <code>MUXER_OUTPUT_MPEG_4</code>, <code>WEBM</code> (API 21), <code>3GPP</code> (API 26), <code>HEIF</code> (API 28) and <code>OGG</code> (API 29). Media3 ExoPlayer has its own extractors, and Media3 <strong>Transformer</strong> remuxes or transcodes. You will write a remuxer with these in week 12.</li>
+<li><strong>iOS:</strong> <code>AVAsset</code>/<code>AVAssetReader</code> demux; <code>AVAssetWriter</code> writes MOV, MP4, M4A, M4V, 3GP (<code>AVFileType</code>). <code>AVAssetExportSession</code> with <code>AVAssetExportPresetPassthrough</code> is Apple's remux.</li>
+</ul>
+<h2 id="5-the-codec-landscape">5. The codec landscape</h2>
+<table>
+<thead>
+<tr>
+<th>Codec</th>
+<th>Type</th>
+<th>Royalties</th>
+<th>Mobile support (summary)</th>
+<th>Usual containers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>H.264 / AVC</strong></td>
+<td>Video</td>
+<td>Patent pool (licensed)</td>
+<td>Hardware encode + decode on every phone</td>
+<td>MP4, MOV, TS, MKV</td>
+</tr>
+<tr>
+<td><strong>H.265 / HEVC</strong></td>
+<td>Video</td>
+<td>Several patent pools</td>
+<td>Hardware on most modern phones; iPhone's default "High Efficiency" capture codec</td>
+<td>MP4/MOV (<code>hvc1</code>), TS, MKV</td>
+</tr>
+<tr>
+<td><strong>VP9</strong></td>
+<td>Video</td>
+<td>Royalty-free</td>
+<td>Hardware decode on most Android devices; YouTube</td>
+<td>WebM, MKV, MP4</td>
+</tr>
+<tr>
+<td><strong>AV1</strong></td>
+<td>Video</td>
+<td>Royalty-free (AOMedia)</td>
+<td>Hardware decode on recent SoCs and iPhone 15 Pro onwards; software decode via dav1d</td>
+<td>MP4 (<code>av01</code>), WebM, MKV</td>
+</tr>
+<tr>
+<td><strong>AAC</strong> (LC, HE-AAC v1/v2)</td>
+<td>Audio</td>
+<td>Licensed</td>
+<td>Default audio for MP4 recording</td>
+<td>MP4/M4A, ADTS, TS</td>
+</tr>
+<tr>
+<td><strong>Opus</strong></td>
+<td>Audio</td>
+<td>Royalty-free</td>
+<td>Mandatory in WebRTC; decoder built into Android</td>
+<td>Ogg, WebM, MKV, MP4</td>
+</tr>
+<tr>
+<td><strong>MP3</strong></td>
+<td>Audio</td>
+<td>Patents expired</td>
+<td>Universal decode</td>
+<td>MP3 (raw frames), MP4, MKV</td>
+</tr>
+<tr>
+<td><strong>FLAC / ALAC</strong></td>
+<td>Audio, lossless</td>
+<td>Free / free (Apple open-sourced)</td>
+<td>Decode on Android (FLAC) and iOS (both)</td>
+<td>FLAC, Ogg, MKV / M4A</td>
+</tr>
+<tr>
+<td><strong>AMR-NB/WB, EVS</strong></td>
+<td>Speech</td>
+<td>Licensed</td>
+<td>Cellular voice (VoLTE uses AMR-WB/EVS)</td>
+<td>3GP, RTP</td>
+</tr>
+</tbody>
+</table>
+<h3 id="51-comparing-codecs-fairly-measured">5.1 Comparing codecs fairly, measured</h3>
+<p>The tutorial's Exercise 3 encodes the same clip with "comparable" settings. We ran exactly those on the test clip (video only):</p>
+<table>
+<thead>
+<tr>
+<th>Setting (tutorial)</th>
+<th>Bitrate</th>
+<th>PSNR</th>
+<th>Encode time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>libx264 CRF 23, preset medium</td>
+<td>4.15 Mbit/s</td>
+<td>38.29 dB</td>
+<td>2.2 s</td>
+</tr>
+<tr>
+<td>libx265 CRF 28, preset medium</td>
+<td>1.90 Mbit/s</td>
+<td>35.74 dB</td>
+<td>3.4 s</td>
+</tr>
+<tr>
+<td>libvpx-vp9 CRF 31, <code>-b:v 0</code></td>
+<td>5.60 Mbit/s</td>
+<td>40.31 dB</td>
+<td>16.1 s</td>
+</tr>
+<tr>
+<td>SVT-AV1 CRF 35, preset 8</td>
+<td>3.50 Mbit/s</td>
+<td>38.72 dB</td>
+<td>3.0 s</td>
+</tr>
+</tbody>
+</table>
+<p>Read naively, "HEVC is less than half the size of H.264!" — but it is also 2.5 dB worse. VP9 is the largest — and the best. <strong>CRF values are not comparable across encoders</strong>, so the only fair comparison is at <strong>matched quality</strong>. Adding encodes to bracket H.264's 38.29 dB:</p>
+<figure id="fig-5-7"><img src="../figures/w05_codecs.svg" alt="Bitrate vs quality for four encoders. Only points at the same height can be compared." loading="lazy"><figcaption><b>Figure 5.7</b> — Bitrate vs quality for four encoders. Only points at the same height can be compared.</figcaption></figure>
+<p>At about 38.3 dB on this clip, H.264 needed ~4.15 Mbit/s, HEVC ~4.3 Mbit/s (interpolated between CRF 22 and 24), VP9 about 3.5 Mbit/s or slightly less (CRF 38 gave 3.54 Mbit/s at 38.70 dB) and AV1 ~3.0 Mbit/s (about <strong>27% less than H.264</strong>). HEVC's textbook 40–50% saving did not appear here — this is a short, synthetic, grainy clip at a high quality point, where Week 4 also showed x265 and x264 close together; on clean camera footage at streaming bitrates HEVC typically pulls well ahead. The lesson is the method: <strong>same source, same metric, matched quality, several clips, and report the encode time</strong> (VP9 here was 7× slower than x264). Phase 7 formalises this with RD curves and BD-rate.</p>
+<h3 id="52-audio-aac-vs-opus-at-64-kbits">5.2 Audio: AAC vs Opus at 64 kbit/s</h3>
+<p>Measured on the 10-second 48 kHz stereo test audio (a WAV of 1 920 078 bytes, integrated loudness −8.4 LUFS by <code>ebur128</code>): AAC-LC at 64 kbit/s in M4A was 83 305 bytes and in raw ADTS 83 909 bytes (the 7-byte ADTS header on each of the ~470 frames, against M4A's sample tables); Opus at 64 kbit/s in Ogg was 89 495 bytes (Ogg page overhead, and libopus's rate control overshoots on this tonal content). Sizes at a fixed bitrate tell you little — <em>listen</em>. At 64 kbit/s stereo, Opus is generally considered transparent or near it for most material, while AAC-LC usually shows artefacts on demanding music (HE-AAC is the better AAC choice at that rate).</p>
+<h2 id="6-containers-on-your-phone">6. Containers on your phone</h2>
+<p>What an Android or iPhone recording typically looks like (verify on your own device in Exercise F):</p>
+<ul>
+<li><strong>Android camera:</strong> MP4 (<code>ftyp</code> brands such as <code>isom</code>/<code>mp42</code>), H.264 or HEVC video from the hardware encoder, AAC audio at 48 kHz, <code>moov</code> at the end, a ~1 s keyframe interval, and usually <strong>no B-frames</strong>.</li>
+<li><strong>iPhone camera:</strong> MOV (<code>qt</code> brand), HEVC (<code>hvc1</code>) by default or H.264 with "Most Compatible", AAC audio, and Apple metadata (<code>com.apple.quicktime.*</code> keys for location, make, model, software).</li>
+<li><strong>Rotation:</strong> phones record in the sensor's landscape orientation and store a <strong>display matrix</strong> in <code>tkhd</code> instead of rotating pixels. FFprobe shows it as side data (<code>rotation=90</code> or <code>-90</code>); players apply it. Measured: <code>ffmpeg -display_rotation 90 -i remux.mp4 -c copy rotated.mp4</code> left the coded size at 1280 × 720 and added a Display Matrix with <code>rotation=90</code>. Apps that ignore it show sideways videos; transcoders that apply it <em>and</em> keep it rotate twice.</li>
+<li><strong>Variable frame rate:</strong> phone recordings are often VFR (frames timestamped when captured), which only containers with per-sample timestamps — all of the above — can represent.</li>
+</ul>
+<h2 id="7-hands-on-exercises">7. Hands-on exercises</h2>
+<h3 id="exercise-a-read-the-boxes">Exercise A — Read the boxes</h3>
+<p>Save this as <code>boxes.py</code> (it is the exact script that produced the tree in section 2.1):</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Print the box (atom) tree of an MP4/MOV/fMP4 file: offset, size, type."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">struct</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>
+<span class="n">CONTAINERS</span> <span class="o">=</span> <span class="p">{</span><span class="sa">b</span><span class="s2">"moov"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"trak"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"mdia"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"minf"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"stbl"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"edts"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"dinf"</span><span class="p">,</span>
+              <span class="sa">b</span><span class="s2">"moof"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"traf"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"mvex"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"udta"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"mfra"</span><span class="p">}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">walk</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">,</span> <span class="n">depth</span><span class="p">):</span>
+    <span class="n">pos</span> <span class="o">=</span> <span class="n">start</span>
+    <span class="k">while</span> <span class="n">pos</span> <span class="o">+</span> <span class="mi">8</span> <span class="o">&lt;=</span> <span class="n">end</span><span class="p">:</span>
+        <span class="n">f</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="n">pos</span><span class="p">)</span>
+        <span class="n">size</span><span class="p">,</span> <span class="n">typ</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="s2">"&gt;I4s"</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">8</span><span class="p">));</span> <span class="n">hdr</span> <span class="o">=</span> <span class="mi">8</span>
+        <span class="k">if</span> <span class="n">size</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>   <span class="n">size</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="s2">"&gt;Q"</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">8</span><span class="p">))[</span><span class="mi">0</span><span class="p">];</span> <span class="n">hdr</span> <span class="o">=</span> <span class="mi">16</span>   <span class="c1"># 64-bit size</span>
+        <span class="k">elif</span> <span class="n">size</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span> <span class="n">size</span> <span class="o">=</span> <span class="n">end</span> <span class="o">-</span> <span class="n">pos</span>                                    <span class="c1"># to end of file</span>
+        <span class="n">extra</span> <span class="o">=</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="n">typ</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">"mdhd"</span><span class="p">:</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="n">pos</span> <span class="o">+</span> <span class="n">hdr</span><span class="p">);</span> <span class="n">v</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">];</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">v</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">16</span><span class="p">);</span> <span class="n">ts</span><span class="p">,</span> <span class="n">dur</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="s2">"&gt;IQ"</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">12</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>      <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">8</span><span class="p">);</span>  <span class="n">ts</span><span class="p">,</span> <span class="n">dur</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="s2">"&gt;II"</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+            <span class="n">extra</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"  timescale=</span><span class="si">{</span><span class="n">ts</span><span class="si">}</span><span class="s2"> duration=</span><span class="si">{</span><span class="n">dur</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">dur</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">ts</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> s)"</span>
+        <span class="k">elif</span> <span class="n">typ</span> <span class="ow">in</span> <span class="p">(</span><span class="sa">b</span><span class="s2">"stsz"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"stco"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"co64"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"stss"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"stts"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"ctts"</span><span class="p">):</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="n">pos</span> <span class="o">+</span> <span class="n">hdr</span> <span class="o">+</span> <span class="mi">4</span><span class="p">);</span> <span class="n">n</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="s2">"&gt;I"</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">4</span><span class="p">))[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">typ</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">"stsz"</span><span class="p">:</span> <span class="n">n</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="s2">"&gt;I"</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">4</span><span class="p">))[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="n">extra</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"  entries=</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">"</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pos</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">size</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="s1">'  '</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">depth</span><span class="si">}{</span><span class="n">typ</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s1">'latin-1'</span><span class="p">)</span><span class="si">}{</span><span class="n">extra</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">typ</span> <span class="ow">in</span> <span class="n">CONTAINERS</span><span class="p">:</span>
+            <span class="n">walk</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">pos</span> <span class="o">+</span> <span class="n">hdr</span><span class="p">,</span> <span class="n">pos</span> <span class="o">+</span> <span class="n">size</span><span class="p">,</span> <span class="n">depth</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">typ</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">"stsd"</span><span class="p">:</span>                       <span class="c1"># first sample entry = the codec</span>
+            <span class="n">f</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="n">pos</span> <span class="o">+</span> <span class="n">hdr</span> <span class="o">+</span> <span class="mi">8</span><span class="p">);</span> <span class="n">s</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="s2">"&gt;I4s"</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">8</span><span class="p">))</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pos</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">hdr</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">8</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">s</span><span class="si">:</span><span class="s2">&gt;10</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="s1">'  '</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">depth</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="si">}{</span><span class="n">t</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s1">'latin-1'</span><span class="p">)</span><span class="si">}</span><span class="s2">  (codec)"</span><span class="p">)</span>
+            <span class="n">skip</span> <span class="o">=</span> <span class="mi">78</span> <span class="k">if</span> <span class="n">t</span> <span class="ow">in</span> <span class="p">(</span><span class="sa">b</span><span class="s2">"avc1"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"avc3"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"hvc1"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"hev1"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"av01"</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"vp09"</span><span class="p">)</span> <span class="k">else</span> <span class="mi">28</span>
+            <span class="n">walk</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">pos</span> <span class="o">+</span> <span class="n">hdr</span> <span class="o">+</span> <span class="mi">16</span> <span class="o">+</span> <span class="n">skip</span><span class="p">,</span> <span class="n">pos</span> <span class="o">+</span> <span class="n">hdr</span> <span class="o">+</span> <span class="mi">8</span> <span class="o">+</span> <span class="n">s</span><span class="p">,</span> <span class="n">depth</span> <span class="o">+</span> <span class="mi">2</span><span class="p">)</span>
+        <span class="n">pos</span> <span class="o">+=</span> <span class="n">size</span>
+
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">f</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">);</span> <span class="n">walk</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">f</span><span class="o">.</span><span class="n">tell</span><span class="p">(),</span> <span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+<ol>
+<li>Make an MP4 from any clip, plus faststart and fragmented versions:
+   <div class="highlight"><pre><span></span><code>ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-c<span class="w"> </span>copy<span class="w"> </span>a.mp4
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-c<span class="w"> </span>copy<span class="w"> </span>-movflags<span class="w"> </span>+faststart<span class="w"> </span>b.mp4
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-c<span class="w"> </span>copy<span class="w"> </span>-movflags<span class="w"> </span>+frag_keyframe+empty_moov+default_base_moof<span class="w"> </span>c.mp4
+<span class="k">for</span><span class="w"> </span>f<span class="w"> </span><span class="k">in</span><span class="w"> </span>a<span class="w"> </span>b<span class="w"> </span>c<span class="p">;</span><span class="w"> </span><span class="k">do</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"== </span><span class="nv">$f</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span>python3<span class="w"> </span>boxes.py<span class="w"> </span><span class="nv">$f</span>.mp4<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-vE<span class="w"> </span><span class="s1">'^ +[0-9]+ +[0-9]+ {6,}'</span><span class="p">;</span><span class="w"> </span><span class="k">done</span>
+</code></pre></div></li>
+<li>In <code>a.mp4</code>, find the video <code>mdhd</code> timescale, the number of entries in <code>stss</code> (keyframes) and <code>stsz</code> (frames). Check them against <code>ffprobe -count_frames</code>.</li>
+<li>Confirm the first video sample's offset and size with <code>ffprobe -select_streams v:0 -show_entries packet=pts,dts,size,pos -of csv=p=0 a.mp4 | head -3</code>.</li>
+</ol>
+<p><strong>Expected:</strong> <code>a.mp4</code> has <code>moov</code> after <code>mdat</code>; <code>b.mp4</code> has it right after <code>ftyp</code> and is the same size; <code>c.mp4</code> has a small <code>moov</code>, then <code>moof</code>/<code>mdat</code> pairs (one per keyframe) and an <code>mfra</code> at the end.</p>
+<h3 id="exercise-b-remux-vs-transcode">Exercise B — Remux vs transcode</h3>
+<div class="highlight"><pre><span></span><code><span class="nb">time</span><span class="w"> </span>ffmpeg<span class="w"> </span>-y<span class="w"> </span>-i<span class="w"> </span>input.mkv<span class="w"> </span>-c<span class="w"> </span>copy<span class="w"> </span>remux.mp4
+<span class="nb">time</span><span class="w"> </span>ffmpeg<span class="w"> </span>-y<span class="w"> </span>-i<span class="w"> </span>input.mkv<span class="w"> </span>-c:v<span class="w"> </span>libx264<span class="w"> </span>-preset<span class="w"> </span>medium<span class="w"> </span>-crf<span class="w"> </span><span class="m">23</span><span class="w"> </span>-pix_fmt<span class="w"> </span>yuv420p<span class="w"> </span><span class="se">\</span>
+<span class="w">     </span>-c:a<span class="w"> </span>aac<span class="w"> </span>-b:a<span class="w"> </span>128k<span class="w"> </span>-movflags<span class="w"> </span>+faststart<span class="w"> </span>transcode.mp4
+<span class="c1"># Quality vs the input (re-time both by frame index; change 30 to your frame rate)</span>
+<span class="k">for</span><span class="w"> </span>f<span class="w"> </span><span class="k">in</span><span class="w"> </span>remux.mp4<span class="w"> </span>transcode.mp4<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span>ffmpeg<span class="w"> </span>-i<span class="w"> </span><span class="nv">$f</span><span class="w"> </span>-i<span class="w"> </span>input.mkv<span class="w"> </span>-lavfi<span class="w"> </span><span class="s2">"[0:v]setpts=N/30/TB[a];[1:v]setpts=N/30/TB[b];[a][b]psnr"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-f<span class="w"> </span>null<span class="w"> </span>-<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-o<span class="w"> </span><span class="s2">"average:[0-9.inf]*"</span>
+<span class="k">done</span>
+</code></pre></div>
+<p><strong>Expected (measured on the test clip):</strong> remux 0.08 s and <code>average:inf</code> against its own input (identical frames); transcode 1.6 s and about 42.8 dB against its input — every re-encode loses something. Then try a container that <em>can't</em> hold the codec: <code>ffmpeg -i out_vp9.webm -c copy x.ts</code> and read the error.</p>
+<h3 id="exercise-c-equal-settings-vs-equal-quality">Exercise C — Equal settings vs equal quality</h3>
+<p>Run the tutorial's Exercise 3 encodes on one clip (video only, so audio does not blur the sizes), time them, and measure PSNR against the source:</p>
+<div class="highlight"><pre><span></span><code>ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-an<span class="w"> </span>-c:v<span class="w"> </span>libx264<span class="w"> </span>-preset<span class="w"> </span>medium<span class="w"> </span>-crf<span class="w"> </span><span class="m">23</span><span class="w"> </span>out_h264.mp4
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-an<span class="w"> </span>-c:v<span class="w"> </span>libx265<span class="w"> </span>-crf<span class="w"> </span><span class="m">28</span><span class="w"> </span>-preset<span class="w"> </span>medium<span class="w"> </span>-tag:v<span class="w"> </span>hvc1<span class="w"> </span>out_hevc.mp4
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-an<span class="w"> </span>-c:v<span class="w"> </span>libvpx-vp9<span class="w"> </span>-crf<span class="w"> </span><span class="m">31</span><span class="w"> </span>-b:v<span class="w"> </span><span class="m">0</span><span class="w"> </span>-row-mt<span class="w"> </span><span class="m">1</span><span class="w"> </span>out_vp9.webm
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-an<span class="w"> </span>-c:v<span class="w"> </span>libsvtav1<span class="w"> </span>-crf<span class="w"> </span><span class="m">35</span><span class="w"> </span>-preset<span class="w"> </span><span class="m">8</span><span class="w"> </span>out_av1.mkv
+</code></pre></div>
+<p>Plot bitrate against PSNR. Then adjust each non-H.264 encoder's CRF until its PSNR is within ±0.3 dB of the H.264 file and compare bitrates <em>at that quality</em>. <strong>Expected:</strong> the "suggested settings" land at clearly different qualities (measured spread 35.7–40.3 dB); at matched quality the ranking is clearer, and AV1 and VP9 save bits at the cost of encode time (or, for SVT-AV1, preset choice). Check <code>ffmpeg -encoders</code> first: your build may lack some encoders.</p>
+<h3 id="exercise-d-audio-in-different-envelopes">Exercise D — Audio in different envelopes</h3>
+<div class="highlight"><pre><span></span><code>ffmpeg<span class="w"> </span>-i<span class="w"> </span>input.mp4<span class="w"> </span>-vn<span class="w"> </span>-c:a<span class="w"> </span>pcm_s16le<span class="w"> </span>-ar<span class="w"> </span><span class="m">48000</span><span class="w"> </span>-ac<span class="w"> </span><span class="m">2</span><span class="w"> </span>audio.wav
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>audio.wav<span class="w"> </span>-c:a<span class="w"> </span>aac<span class="w"> </span>-b:a<span class="w"> </span>64k<span class="w"> </span>aac_64k.m4a<span class="w">      </span><span class="c1"># MP4 container</span>
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>audio.wav<span class="w"> </span>-c:a<span class="w"> </span>aac<span class="w"> </span>-b:a<span class="w"> </span>64k<span class="w"> </span>aac_64k.aac<span class="w">      </span><span class="c1"># ADTS</span>
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>audio.wav<span class="w"> </span>-c:a<span class="w"> </span>libopus<span class="w"> </span>-b:a<span class="w"> </span>64k<span class="w"> </span>opus_64k.opus<span class="w"> </span><span class="c1"># Ogg</span>
+ls<span class="w"> </span>-l<span class="w"> </span>audio.wav<span class="w"> </span>aac_64k.m4a<span class="w"> </span>aac_64k.aac<span class="w"> </span>opus_64k.opus
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>audio.wav<span class="w"> </span>-af<span class="w"> </span>ebur128<span class="w"> </span>-f<span class="w"> </span>null<span class="w"> </span>-<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-A2<span class="w"> </span><span class="s2">"Integrated"</span>
+ffprobe<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-show_entries<span class="w"> </span><span class="nv">stream</span><span class="o">=</span>codec_name,start_time,duration<span class="w"> </span>-of<span class="w"> </span>compact<span class="w"> </span>aac_64k.m4a
+</code></pre></div>
+<p>Listen to all three on headphones (music works better than speech). Write down what you hear and the sizes. Compute the compression ratio of each against the WAV. Note <code>start_time</code> and <code>duration</code>: where does the 1024-sample AAC priming show up?</p>
+<h3 id="exercise-e-inside-mpeg-ts-and-annex-b">Exercise E — Inside MPEG-TS and Annex B</h3>
+<div class="highlight"><pre><span></span><code>ffmpeg<span class="w"> </span>-i<span class="w"> </span>a.mp4<span class="w"> </span>-c<span class="w"> </span>copy<span class="w"> </span>a.ts
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>a.mp4<span class="w"> </span>-map<span class="w"> </span><span class="m">0</span>:v<span class="w"> </span>-c<span class="w"> </span>copy<span class="w"> </span>-bsf:v<span class="w"> </span>h264_mp4toannexb<span class="w"> </span>a.h264<span class="w">   </span><span class="c1"># use hevc_mp4toannexb and .h265 for HEVC</span>
+python3<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;'PY'</span>
+<span class="s">from collections import Counter</span>
+<span class="s">d = open("a.ts", "rb").read()</span>
+<span class="s">n = len(d) // 188</span>
+<span class="s">print("packets:", n, "all start with 0x47:", all(d[i * 188] == 0x47 for i in range(n)))</span>
+<span class="s">print("PIDs:", Counter(((d[i*188+1] &amp; 0x1F) &lt;&lt; 8) | d[i*188+2] for i in range(n)).most_common())</span>
+<span class="s">h = open("a.h264", "rb").read()</span>
+<span class="s">names = {1: "slice", 5: "IDR", 6: "SEI", 7: "SPS", 8: "PPS", 9: "AUD"}</span>
+<span class="s">i, k = 0, 0</span>
+<span class="s">while k &lt; 8 and (i := h.find(b"\x00\x00\x01", i)) &gt;= 0:</span>
+<span class="s">    print("NAL at", i, names.get(h[i + 3] &amp; 0x1F, h[i + 3] &amp; 0x1F)); i += 3; k += 1</span>
+<span class="s">PY</span>
+ls<span class="w"> </span>-l<span class="w"> </span>a.mp4<span class="w"> </span>a.ts
+</code></pre></div>
+<p><strong>Expected:</strong> every packet starts with 0x47; most packets belong to the video PID, a few hundred to audio, and around 100 each to PAT and PMT for 10 s; the Annex B file starts SEI/SPS/PPS/IDR (with x264) or SPS/PPS/IDR (hardware encoders); the TS is a few per cent larger than the MP4 (+3.6% measured vs the MP4).</p>
+<h3 id="exercise-f-device-lab-your-phones-recordings-phase-1-deliverable">Exercise F — Device lab: your phone's recordings (Phase 1 deliverable)</h3>
+<p>Record 10 s of video with the default camera settings, then again with any "High efficiency"/HEVC or 4K/60 option, and pull them:</p>
+<div class="highlight"><pre><span></span><code>adb<span class="w"> </span>shell<span class="w"> </span>ls<span class="w"> </span>-t<span class="w"> </span>/sdcard/DCIM/Camera<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-3
+adb<span class="w"> </span>pull<span class="w"> </span>/sdcard/DCIM/Camera/&lt;newest&gt;.mp4<span class="w"> </span>.
+ffprobe<span class="w"> </span>-hide_banner<span class="w"> </span>&lt;file&gt;
+ffprobe<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-show_entries<span class="w"> </span><span class="nv">format</span><span class="o">=</span>format_name,duration,bit_rate:format_tags<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-show_entries<span class="w"> </span><span class="nv">stream</span><span class="o">=</span>index,codec_name,codec_tag_string,profile,level,width,height,pix_fmt,r_frame_rate,avg_frame_rate,time_base,sample_rate,channels,bit_rate:stream_side_data<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-of<span class="w"> </span>json<span class="w"> </span>&lt;file&gt;<span class="w"> </span>&gt;<span class="w"> </span>report.json
+python3<span class="w"> </span>boxes.py<span class="w"> </span>&lt;file&gt;<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-30
+</code></pre></div>
+<p>(On iPhone, AirDrop the <code>.MOV</code> to a Mac or use Image Capture.) For each recording, write in your notebook: container and brands, <code>moov</code> position, video codec + tag + profile/level, resolution, frame rate (and whether r_frame_rate ≠ avg_frame_rate, i.e. VFR), bits per pixel (Week 4), audio codec/rate/channels, rotation, keyframe interval and B-frames (Week 4's <code>pict_type</code> command), colour tags (Week 3). Then predict, and test, whether <code>ffmpeg -c copy</code> can turn it into a <code>.mkv</code>, a <code>.ts</code> and a <code>.webm</code>.</p>
+<h2 id="8-level-1-checkpoint">8. Level 1 checkpoint</h2>
+<p>This week closes <strong>Phase 1 — Foundations</strong>. The tutorial's checkpoint is the last eight questions of the self-test below (questions 15–22). Answer them <strong>without notes</strong>; if you can, you are ready for Level 2. The Phase 1 deliverable is a <strong>"media facts" notebook</strong> containing:</p>
+<ul>
+<li>[ ] Your own calculations: PCM data rates and dynamic range (Week 1), image buffer sizes and strides (Week 2), raw video rates and timebase conversions (Week 3), bits per pixel and compression ratios (Weeks 4–5), and the tutorial's Exercise 6 (4K60 10-bit raw rate and HEVC ratio — question 22).</li>
+<li>[ ] <code>ffprobe</code> reports (<code>report.json</code> from Exercise F) of at least two recordings from your phone, annotated.</li>
+<li>[ ] One RD comparison (Week 4 Exercise D or this week's Exercise C) with a sentence on what you can and cannot conclude.</li>
+<li>[ ] A list of the things that surprised you — the habit of writing observations down is the point.</li>
+</ul>
+<h2 id="9-common-pitfalls">9. Common pitfalls</h2>
+<ul>
+<li><strong>Confusing container and codec.</strong> "MP4 doesn't play" usually means no decoder for the codec, profile or level inside.</li>
+<li><strong>Re-encoding when a remux would do</strong> — slower by orders of magnitude and lossy.</li>
+<li><strong>Forgetting <code>-movflags +faststart</code></strong> for progressive download, or <code>-tag:v hvc1</code> for HEVC on Apple devices.</li>
+<li><strong>Losing <code>moov</code></strong> by killing a recorder before it finalises — use fragmented MP4 for crash-safe recording.</li>
+<li><strong>Annex B vs length-prefixed confusion</strong> when feeding <code>MediaCodec</code> output to a muxer or MP4 samples to a decoder by hand.</li>
+<li><strong>Assuming streams start at time zero</strong> — edit lists, AAC priming, negative DTS and TS offsets all move the start.</li>
+<li><strong>Ignoring the display matrix</strong> — sideways or double-rotated video.</li>
+<li><strong>Comparing codecs at "equivalent" settings</strong> instead of matched quality, or comparing frames by timestamp across containers with different timebases.</li>
+<li><strong>Ignoring stride and colour range/matrix</strong> when processing decoded frames (Weeks 2–3).</li>
+<li><strong>Assuming 29.97 = 30</strong> — use rational timebases (Week 3).</li>
+</ul>
+<h2 id="10-self-test">10. Self-test</h2>
+<ol>
+<li>What does a container add that an elementary stream lacks? Name four things.</li>
+<li>Your friend's <code>.mp4</code> plays on a laptop but not on an old phone. Give two likely reasons, neither of which is "MP4".</li>
+<li>What are the 8 bytes at the start of every ISO BMFF box? What do a size of 1 and of 0 mean?</li>
+<li>Which box holds the codec configuration for an H.264 track, and what does it contain?</li>
+<li>Which sample table would you read to find the keyframes? To find a sample's byte offset? To compute its PTS?</li>
+<li>What does <code>-movflags +faststart</code> change, and why does the file size stay the same?</li>
+<li>What is a fragmented MP4, and name two situations where you need one.</li>
+<li>Why is MPEG-TS bigger than MP4 for the same streams? What does PID 0 carry?</li>
+<li>What is the difference between Annex B and length-prefixed (AVCC) H.264? Which does <code>MediaCodec</code>'s encoder produce, and which does MP4 store?</li>
+<li>Why do Apple players need <code>-tag:v hvc1</code> for HEVC in MP4?</li>
+<li>Decode the codec string <code>avc1.64001f</code>.</li>
+<li>Why did the remuxed video's start time come out as 0.021 s? Show the calculation.</li>
+<li>The tutorial's settings gave HEVC at 1.90 Mbit/s / 35.7 dB and H.264 at 4.15 Mbit/s / 38.3 dB. Can you say HEVC is "54% more efficient"? What would you do instead?</li>
+<li>How do phones record a portrait video without rotating the pixels? What goes wrong when software ignores it?</li>
+<li><em>(Checkpoint)</em> Why is 48 kHz preferred over 44.1 kHz on most mobile devices? What happens if an app plays 44.1 kHz content?</li>
+<li><em>(Checkpoint)</em> What is the theoretical dynamic range of 24-bit PCM?</li>
+<li><em>(Checkpoint)</em> Explain the difference between NV12 and I420. What is a stride?</li>
+<li><em>(Checkpoint)</em> What is the difference between PTS and DTS, and when do they differ?</li>
+<li><em>(Checkpoint)</em> A friend says "convert this MKV to MP4 — it will take an hour". When might it take seconds instead?</li>
+<li><em>(Checkpoint)</em> Why do streaming encoders use closed, fixed-length GOPs?</li>
+<li><em>(Checkpoint)</em> List three codecs that are royalty-free and three that are not. Which metadata fields describe the colour of a video stream?</li>
+<li><em>(Checkpoint — tutorial Exercise 6)</em> Compute the raw bitrate of 3840 × 2160, 60 fps, 10-bit 4:2:0 video, and the compression ratio if it is encoded in HEVC at 50 Mbit/s.</li>
+</ol>
+<h2 id="11-further-reading">11. Further reading</h2>
+<ul>
+<li><strong>ISO/IEC 14496-12, <em>ISO base media file format</em></strong> — the box specification (available free from ISO's Publicly Available Standards list); ISO/IEC 14496-15 covers <code>avcC</code>/<code>hvcC</code>.</li>
+<li><strong>Apple, <em>QuickTime File Format Specification</em></strong> (developer.apple.com documentation archive) — readable reference for atoms, edit lists and the display matrix.</li>
+<li><strong>Matroska specifications</strong> (matroska.org, and IETF RFC 8794 for EBML) and the <strong>WebM project container guidelines</strong> (webmproject.org).</li>
+<li><strong>RFC 6381</strong> — codec strings (<code>avc1.64001f</code>, <code>mp4a.40.2</code>) used in MIME types, HLS and DASH.</li>
+<li><strong>ITU-T H.222.0 / ISO/IEC 13818-1</strong> — MPEG-2 systems (Transport Stream).</li>
+<li><strong>Apple, <em>HLS Authoring Specification for Apple Devices</em></strong> — container, codec-tag (<code>hvc1</code>) and segment requirements.</li>
+<li><strong>FFmpeg documentation:</strong> "FFmpeg Formats" (<code>mov</code>/<code>mp4</code> muxer <code>movflags</code>, <code>mpegts</code> options) and "FFmpeg Bitstream Filters" (<code>h264_mp4toannexb</code>).</li>
+<li><strong>Android Developers:</strong> <code>MediaExtractor</code>, <code>MediaMuxer</code>, <code>MediaMuxer.OutputFormat</code>, and "Supported media formats".</li>
+<li><strong>GPAC / MP4Box</strong> (gpac.io) and <strong>Bento4</strong> (<code>mp4dump</code>, <code>mp4info</code>) — professional MP4 inspection and packaging tools; <strong>MediaInfo</strong> for quick reports.</li>
+<li><strong>Charles Poynton, <em>Digital Video and HD: Algorithms and Interfaces</em></strong> (2nd ed.) — the Phase 1 reading; its early chapters underpin Weeks 2–3.</li>
+<li><strong>Leandro Moreira, <em>digital_video_introduction</em></strong> (github.com/leandromoreira/digital_video_introduction) — containers and codecs with FFmpeg.</li>
+</ul>
+<section class="answer-key" id="answers"><h2 id="answer-key">Answer key</h2>
+<ol>
+<li>Any four of: per-track timing (timescale, PTS/DTS), an index of sample positions and sizes, a keyframe list for seeking, codec configuration (SPS/PPS, AudioSpecificConfig), interleaving of several streams, and metadata (rotation, language, creation time, encryption).</li>
+<li>The phone has no decoder for the codec inside (e.g. HEVC or AV1), or the stream's profile/level (e.g. 10-bit Main 10, 4K60, level 5.1) exceeds what its decoder supports. (Also possible: <code>hev1</code> tag on Apple devices, unsupported audio codec.)</li>
+<li>A 4-byte big-endian size (including the header) and a 4-byte type. Size 1: a 64-bit "largesize" follows the type. Size 0: the box extends to the end of the file.</li>
+<li>The <code>avcC</code> box inside the <code>avc1</code> sample entry in <code>stsd</code>. It holds the profile, level, NAL length size (usually 4) and the SPS and PPS.</li>
+<li>Keyframes: <code>stss</code>. Byte offset: <code>stsc</code> + <code>stco</code>/<code>co64</code> for the chunk offset plus <code>stsz</code> for the sizes of earlier samples in the chunk. PTS: DTS from summing <code>stts</code> durations, plus the <code>ctts</code> offset, divided by the <code>mdhd</code> timescale (and adjusted by the edit list).</li>
+<li>It moves <code>moov</code> in front of <code>mdat</code> (rewriting the chunk offsets), so a player can start before downloading the whole file. Nothing is added or removed — the same boxes, reordered (5 354 535 bytes both ways in the measurement).</li>
+<li>A file with an empty-sample <code>moov</code> followed by repeating <code>moof</code> + <code>mdat</code> fragments, each self-describing. Needed for live streaming and HLS/DASH/CMAF segments, and for crash-safe recording (a crash loses only the last fragment).</li>
+<li>Every 188-byte packet repeats a 4-byte header, packets are padded, PES headers repeat timestamps, and PAT/PMT tables are resent regularly (+3.7% measured). PID 0 carries the Program Association Table, which points to the PMT(s).</li>
+<li>Annex B separates NAL units with start codes (<code>00 00 01</code>/<code>00 00 00 01</code>) and carries parameter sets in-band; AVCC prefixes each NAL with its length and stores parameter sets once in <code>avcC</code>. <code>MediaCodec</code> encoders output Annex B (SPS/PPS in a codec-config buffer); MP4 stores length-prefixed samples (<code>MediaMuxer</code> converts).</li>
+<li><code>hvc1</code> declares that all parameter sets are in the <code>hvcC</code> box (not in-band); Apple's players accept only <code>hvc1</code>, while FFmpeg writes <code>hev1</code> by default.</li>
+<li><code>avc1</code> = H.264; <code>64</code> = profile_idc 100 = <strong>High</strong>; <code>00</code> = constraint flags; <code>1f</code> = level_idc 31 = <strong>level 3.1</strong> (e.g. 720p30 / 1280×720 up to ~68 fps, 14 Mbit/s max for High).</li>
+<li>AAC encoders prepend 1024 priming samples; 1024 / 48 000 Hz = 0.0213 s ≈ <strong>21 ms</strong>. The edit list keeps audio and video aligned, so the video's first PTS appears at 0.021 s.</li>
+<li>No — the two encodes have different quality (2.5 dB apart), so the bitrate ratio means nothing. Encode at several settings, compare bitrates at matched quality (or compare RD curves with BD-rate), on several clips, with the same metric, and report encode time.</li>
+<li>They store a rotation in the track header's display matrix (<code>tkhd</code>) and leave the coded frame in sensor orientation. Software that ignores it shows the video sideways; software that rotates the pixels but keeps the matrix rotates twice.</li>
+<li>Android's audio hardware and mixer (AudioFlinger) typically run at 48 kHz, and video uses 48 kHz. 44.1 kHz content must be <strong>resampled</strong>, costing CPU, a little latency, and possibly quality, and it can't use the fast/low-latency path (Week 1).</li>
+<li>About 6.02 × 24 + 1.76 ≈ <strong>146 dB</strong> for a full-scale sine against quantisation noise (≈ 144 dB by the 6 dB-per-bit rule).</li>
+<li>Both are YUV 4:2:0 at 12 bits per pixel. <strong>I420</strong> has three planes: Y, then U, then V. <strong>NV12</strong> has a Y plane and one interleaved UV plane (U V U V…). The <strong>stride</strong> (row pitch) is the number of bytes from the start of one row to the next in memory, which may exceed width × bytes-per-pixel because of alignment padding (Week 2).</li>
+<li><strong>DTS</strong> is when a frame must be decoded; <strong>PTS</strong> is when it is shown. They differ when frames are reordered — with B-frames, a later-displayed reference frame must be decoded first (Week 3).</li>
+<li>When the codecs inside the MKV (e.g. H.264/HEVC + AAC) are allowed in MP4, a <strong>remux</strong> (<code>ffmpeg -i in.mkv -c copy out.mp4</code>) just rewrites the container — limited by disk speed (0.08 s for the 10 s test clip).</li>
+<li>Closed GOPs make every segment independently decodable; fixed, aligned lengths let segments start on a keyframe and let the player switch between renditions at segment boundaries (Week 4).</li>
+<li>Royalty-free: <strong>VP8, VP9, AV1, Opus, Vorbis, FLAC</strong> (any three). Not royalty-free: <strong>H.264, HEVC, AAC, VVC, AMR, EVS</strong> (any three; MP3's patents have expired). Colour metadata: <strong>colour primaries, transfer characteristics, matrix coefficients and range</strong> (full/limited) — in FFprobe <code>color_primaries</code>, <code>color_transfer</code>, <code>color_space</code>, <code>color_range</code> (Week 3).</li>
+<li>3840 × 2160 × 1.5 samples × 10 bits × 60 = <strong>7.46 Gbit/s</strong>; 7 464 960 000 / 50 000 000 ≈ <strong>149 : 1</strong> (≈ 150:1).</li>
+</ol></section>
+    <div class="pager"><a href="week-04.html">← Week 4: Compression Basics</a><span></span></div>
+  </article>
+</div>
+<footer class="site">Prepared for Arunkumar Maniam Rajan · Built 2026-11-02 ·
+Progress checkmarks are stored only in this browser (localStorage).</footer></body></html>
