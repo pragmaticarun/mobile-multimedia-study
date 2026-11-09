@@ -1,0 +1,389 @@
+<!doctype html><html lang="en-IN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 6: The Android media stack &amp; Media3 ExoPlayer basics — Mobile Multimedia Study</title>
+<link rel="stylesheet" href="../assets/pygments.css"><link rel="stylesheet" href="../assets/content.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script defer src="../assets/app.js"></script></head><body><div class="topbar"><div class="inner">
+<a class="brand" href="../index.html">Mobile Multimedia Study<small>52-week roadmap</small></a>
+<nav><a href="week-01.html">W1</a><a href="week-02.html">W2</a><a href="week-03.html">W3</a><a href="week-04.html">W4</a><a href="week-05.html">W5</a><a href="week-06.html">W6</a><a href="../index.html">Roadmap</a></nav></div><div class="readbar"></div></div>
+<section class="wk-hero"><div class="inner">
+  <div class="kicker">Week 6 of 52 · Phase 2 — Platform playback (weeks 6–9)</div>
+  <h1>The Android media stack &amp; Media3 ExoPlayer basics</h1>
+  <div class="meta"><span><span class="badge b-sent">SENT</span></span><span>Tutorial § 2.1 The Android Media Stack at a Glance (Level 2)</span>
+    <span>Sent: 2026-11-09</span><span>Study time: 8–10 hours</span></div>
+  <p class="summary">Phase 2 begins. A map of the Android media stack from your app down to the hardware, why Media3 ExoPlayer replaced MediaPlayer, how ExoPlayer is built (MediaSource, Renderers, TrackSelector, LoadControl), the player state machine and lifecycle, track selection for data saving and language, background playback with MediaSession, and debugging with EventLogger — with a first real Media3 player playing Apple&#x27;s public HLS test stream.</p>
+  <div class="actions">
+    <a class="btn" href="../pdf/Week06_The_Android_media_stack_Media3_ExoPlayer_basics.pdf" download>⬇ Download PDF · 13 pages</a>
+    <button class="btn secondary" id="mark-done" type="button">Mark week as completed</button>
+    <span id="items-progress" style="color:#4b5563;font-size:.92rem"></span>
+  </div>
+</div></section>
+<div class="layout">
+  <aside class="toc"><h4>On this page</h4><ol><li class="l2"><a href="#how-to-use-this-guide">How to use this guide</a></li><li class="l2"><a href="#1-the-android-media-stack-at-a-glance">1. The Android media stack at a glance</a></li><li class="l2"><a href="#2-why-media3-exoplayer-instead-of-mediaplayer">2. Why Media3 ExoPlayer instead of MediaPlayer</a></li><li class="l2"><a href="#3-inside-exoplayer-the-building-blocks">3. Inside ExoPlayer: the building blocks</a></li><li class="l2"><a href="#4-states-intent-and-lifecycle">4. States, intent and lifecycle</a></li><li class="l2"><a href="#5-track-selection-choosing-renditions-and-languages">5. Track selection: choosing renditions and languages</a></li><li class="l2"><a href="#6-background-playback-with-mediasession">6. Background playback with MediaSession</a></li><li class="l2"><a href="#7-debugging-a-player">7. Debugging a player</a></li><li class="l2"><a href="#8-hands-on-exercises">8. Hands-on exercises</a></li><li class="l3"><a href="#exercise-a-inspect-the-test-stream-before-you-play-it">Exercise A — Inspect the test stream before you play it</a></li><li class="l3"><a href="#exercise-b-your-first-media3-player">Exercise B — Your first Media3 player</a></li><li class="l3"><a href="#exercise-c-data-saver-and-track-inspection">Exercise C — Data saver and track inspection</a></li><li class="l3"><a href="#exercise-d-play-your-own-files-progressive">Exercise D — Play your own files (progressive)</a></li><li class="l3"><a href="#exercise-e-stretch-background-playback-with-mediasessionservice">Exercise E — (Stretch) Background playback with MediaSessionService</a></li><li class="l2"><a href="#9-common-pitfalls">9. Common pitfalls</a></li><li class="l2"><a href="#10-self-test">10. Self-test</a></li><li class="l2"><a href="#11-further-reading">11. Further reading</a></li><li class="l2"><a href="#answer-key">Answer key</a></li></ol></aside>
+  <article class="content" data-week="6"><h2 id="how-to-use-this-guide">How to use this guide</h2>
+<p>This guide expands section <strong>2.1</strong> of the tutorial and opens <strong>Phase 2 — Platform playback</strong> (weeks 6–9). Phase 1 was about what is inside a media file. Phase 2 is about the code that plays it. This week you meet the Android media stack as a whole and build your first Media3 ExoPlayer app. Weeks 7–9 add HLS/DASH internals, adaptive bitrate, a debug overlay and AVPlayer on iOS, ending in Mini-project 2.</p>
+<p>The tutorial's Level 2 material assumes you write Android apps. You are still on the Beginner track, so this week goes slowly: every API is explained before it is used, and the exercises build one small app step by step. The stream facts quoted below (renditions, codecs, segment counts) were measured on 9 Nov 2026 with <code>curl</code> and FFmpeg 7.1 against Apple's public test stream. The code targets <strong>Media3 1.11.1</strong>, the latest stable release at the time of writing.</p>
+<table>
+<thead>
+<tr>
+<th>Session</th>
+<th>Suggested activity</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Sections 1–2: the stack map and why Media3. Exercise A (inspect the test stream).</td>
+<td>1.5 h</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Section 3: ExoPlayer's building blocks. Exercise B (first player).</td>
+<td>2.5 h</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Sections 4–5: states, lifecycle, track selection. Exercise C.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Sections 6–7: MediaSession and debugging. Exercise D, optionally E.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Self-test and notebook notes.</td>
+<td>1 h</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Learning objectives.</strong></p>
+<ol>
+<li>Draw the Android media stack from app libraries down to hardware, and say which layer to use for playback, editing, codecs, camera and audio.</li>
+<li>Explain why new apps use Media3 ExoPlayer instead of <code>MediaPlayer</code>.</li>
+<li>Name ExoPlayer's main components (<code>MediaItem</code>, <code>MediaSource</code>, <code>DataSource</code>, <code>Extractor</code>, <code>Renderer</code>, <code>TrackSelector</code>, <code>LoadControl</code>) and what each one decides.</li>
+<li>Describe the four player states and the difference between <code>playWhenReady</code>, the playback state and <code>isPlaying</code>.</li>
+<li>Create and release a player in step with the Activity lifecycle.</li>
+<li>Constrain track selection (resolution cap, preferred language) and predict which rendition will be chosen.</li>
+<li>Read <code>EventLogger</code> output and a <code>PlaybackException</code> error code.</li>
+</ol>
+<h2 id="1-the-android-media-stack-at-a-glance">1. The Android media stack at a glance</h2>
+<p>Android's media support is a set of layers. Your app talks to the top layers; the heavy lifting happens in separate system processes and in dedicated hardware blocks.</p>
+<figure id="fig-6-1"><img src="../figures/w06_stack.svg" alt="The Android media stack: app libraries, framework APIs, sandboxed system services across a Binder boundary, and vendor hardware." loading="lazy"><figcaption><b>Figure 6.1</b> — The Android media stack: app libraries, framework APIs, sandboxed system services across a Binder boundary, and vendor hardware.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>APIs</th>
+<th>When to use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>High-level playback</td>
+<td><strong>Jetpack Media3</strong> (<code>ExoPlayer</code>, <code>MediaSession</code>, <code>PlayerView</code>)</td>
+<td>Almost all app playback: local files, HLS, DASH, SmoothStreaming, DRM, ads, background audio</td>
+</tr>
+<tr>
+<td>Legacy playback</td>
+<td><code>MediaPlayer</code>, <code>VideoView</code>, <code>SoundPool</code></td>
+<td>Very simple cases; short sound effects (<code>SoundPool</code>)</td>
+</tr>
+<tr>
+<td>Editing/transcoding</td>
+<td>Media3 <strong>Transformer</strong>, <code>MediaCodec</code> + <code>MediaMuxer</code></td>
+<td>Trimming, transcoding, effects, HDR-to-SDR tone-mapping</td>
+</tr>
+<tr>
+<td>Low-level codec</td>
+<td><code>MediaCodec</code>, <code>MediaCodecList</code>, <code>MediaFormat</code></td>
+<td>Custom pipelines, real-time communication, computer vision</td>
+</tr>
+<tr>
+<td>Demux / mux</td>
+<td><code>MediaExtractor</code>, <code>MediaMuxer</code></td>
+<td>Reading and writing containers without decoding (Week 5's ideas, as an API)</td>
+</tr>
+<tr>
+<td>Camera</td>
+<td><strong>CameraX</strong>, <strong>Camera2</strong> (legacy <code>Camera</code> is deprecated)</td>
+<td>CameraX for most apps; Camera2 for full manual control</td>
+</tr>
+<tr>
+<td>Audio</td>
+<td><code>AudioTrack</code>, <code>AudioRecord</code>, <strong>AAudio</strong> (NDK), <strong>Oboe</strong> (C++)</td>
+<td>Oboe/AAudio for low latency</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td><code>MediaMetadataRetriever</code>, <code>ExifInterface</code></td>
+<td>Thumbnails, duration, rotation, EXIF</td>
+</tr>
+</tbody>
+</table>
+<p>Three ideas from the diagram matter all through Phase 2:</p>
+<ul>
+<li><strong>Decoding usually happens outside your process.</strong> When ExoPlayer decodes H.264, it calls <code>MediaCodec</code>, which talks over Binder to a codec service (<code>media.codec</code> for vendor hardware codecs, <code>media.swcodec</code> for Google's software codecs). After the 2015 Stagefright vulnerabilities, Android split media parsing and decoding into small, sandboxed processes, so a malformed file crashes a service, not the phone. You will trace this path in Phase 5.</li>
+<li><strong>Frames travel as buffers, not copies.</strong> A decoder writes into a buffer queue behind a <code>Surface</code>; SurfaceFlinger composites it to the display. Your app never touches the pixels unless it asks to (Week 2's stride and pixel formats only matter when it does).</li>
+<li><strong>The hardware decides what is possible.</strong> Whether a phone can play 4K HEVC Main 10 depends on its decoder block, which <code>MediaCodecList</code> describes (Week 10). "Plays on my Pixel but not on a budget phone" is usually a decoder capability, not a bug in your player.</li>
+</ul>
+<h2 id="2-why-media3-exoplayer-instead-of-mediaplayer">2. Why Media3 ExoPlayer instead of MediaPlayer</h2>
+<p><code>MediaPlayer</code> is a thin Java wrapper over the platform's native player. Its behaviour varies by Android version and by OEM, you cannot see inside it, and it is hard to customise. <strong>ExoPlayer</strong> is an <em>application-level</em> library: it ships inside your APK, so the same code runs on every device. It is open source (github.com/androidx/media), and almost every component can be replaced: the network stack, the extractors, the renderers, the buffering policy and the bitrate-selection logic.</p>
+<p>ExoPlayer started as a separate Google project. It is now part of <strong>AndroidX Media3</strong>, together with <code>MediaSession</code>, the UI components and Transformer. The old <code>com.google.android.exoplayer2</code> artefacts are deprecated; all new work uses <code>androidx.media3</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">Mobile note — what ExoPlayer does not do itself</p>
+<p>ExoPlayer parses containers and manages buffers in Java/Kotlin, but it still hands compressed samples to the platform's <code>MediaCodec</code> for decoding and to <code>AudioTrack</code> for output. So hardware support, codec bugs and audio routing are still device-specific. ExoPlayer makes the <em>player logic</em> consistent; it cannot make every decoder the same.</p>
+</div>
+<h2 id="3-inside-exoplayer-the-building-blocks">3. Inside ExoPlayer: the building blocks</h2>
+<figure id="fig-6-2"><img src="../figures/w06_exo_arch.svg" alt="ExoPlayer&#x27;s components. Orange boxes are policies you can tune; purple boxes do the decoding and rendering." loading="lazy"><figcaption><b>Figure 6.2</b> — ExoPlayer&#x27;s components. Orange boxes are policies you can tune; purple boxes do the decoding and rendering.</figcaption></figure>
+<ul>
+<li><strong><code>MediaItem</code></strong> — <em>what</em> to play: a URI plus optional settings (MIME type, subtitles, clipping, DRM). <code>MediaItem.fromUri(uri)</code> is the simplest form.</li>
+<li><strong><code>MediaSource</code></strong> — <em>how</em> to load it. <code>DefaultMediaSourceFactory</code> picks one from the URI and MIME type: <code>ProgressiveMediaSource</code> for a single file (MP4, MKV, MP3…), <code>HlsMediaSource</code> for <code>.m3u8</code>, <code>DashMediaSource</code> for <code>.mpd</code>. The HLS and DASH sources live in separate modules (<code>media3-exoplayer-hls</code>, <code>media3-exoplayer-dash</code>); if a module is missing, the player cannot play that format.</li>
+<li><strong><code>DataSource</code></strong> — fetches bytes (HTTP, file, content URI, asset). This is where caching and custom HTTP headers go.</li>
+<li><strong><code>Extractor</code></strong> — the demuxer: it reads the container (Week 5's boxes, TS packets, EBML) and outputs samples with timestamps and format information.</li>
+<li><strong><code>Renderer</code></strong> — one per track type: video, audio, text, metadata. The video and audio renderers feed samples into <code>MediaCodec</code> decoders and present output at the right time, using the audio clock as the master clock (A/V sync is a Phase 6 topic).</li>
+<li><strong><code>TrackSelector</code></strong> — decides <em>which</em> tracks to use: which video rendition, which audio language, which subtitles. For HLS/DASH it also runs the adaptive bitrate (ABR) logic of Week 8.</li>
+<li><strong><code>LoadControl</code></strong> — decides <em>how much</em> to buffer: how far ahead to load, and how much must be buffered before playback starts or resumes after a stall. <code>DefaultLoadControl</code> holds tens of seconds of media ahead by default; check its <code>DEFAULT_*</code> constants for your version rather than memorising numbers.</li>
+</ul>
+<p><strong>Threads.</strong> You call the <code>Player</code> API from the <em>application thread</em> (normally the main thread). Loading, demuxing, decoding and rendering run on ExoPlayer's internal <em>playback thread</em> and loader threads. Listener callbacks come back on the application thread, so you can update UI from them directly. Calling the player from a random background thread throws an exception.</p>
+<div class="admonition example">
+<p class="admonition-title">Worked example — what the player builds for an HLS URL</p>
+<p>For <code>MediaItem.fromUri(".../bipbop_16x9_variant.m3u8")</code>: <code>DefaultMediaSourceFactory</code> sees the <code>.m3u8</code> extension and builds an <code>HlsMediaSource</code>. That source downloads the multivariant playlist, which lists the renditions; the <code>TrackSelector</code> picks one; the source downloads that rendition's media playlist and then its segments through the <code>DataSource</code>; a TS extractor demuxes each segment into H.264 and AAC samples; the video and audio renderers decode them with <code>MediaCodec</code>. If you remove <code>media3-exoplayer-hls</code> from Gradle, the same line fails with an error saying no source factory could handle the item.</p>
+</div>
+<h2 id="4-states-intent-and-lifecycle">4. States, intent and lifecycle</h2>
+<figure id="fig-6-3"><img src="../figures/w06_states.svg" alt="The four playback states. playWhenReady is your intent; the state is what the player can actually do." loading="lazy"><figcaption><b>Figure 6.3</b> — The four playback states. playWhenReady is your intent; the state is what the player can actually do.</figcaption></figure>
+<p>The player has four playback states (<code>Player.STATE_*</code>): <strong>IDLE</strong> (no media prepared, or after an error or <code>stop()</code>), <strong>BUFFERING</strong> (cannot play yet because not enough data is loaded), <strong>READY</strong> (can play immediately) and <strong>ENDED</strong> (finished). Separately, <strong><code>playWhenReady</code></strong> records whether <em>you</em> want playback to happen. The derived <strong><code>isPlaying</code></strong> is true only when the state is READY, <code>playWhenReady</code> is true, and nothing suppresses playback (for example, temporary loss of audio focus).</p>
+<p>So a "paused" player is READY with <code>playWhenReady = false</code>, and a "stalled" player is BUFFERING with <code>playWhenReady = true</code>. Rebuffering — READY dropping back to BUFFERING mid-play — is the single most visible quality problem in streaming, and you will measure it in Week 8. Listen with <code>onPlaybackStateChanged</code>, <code>onPlayWhenReadyChanged</code> and <code>onIsPlayingChanged</code>, and handle failures in <code>onPlayerError</code>.</p>
+<figure id="fig-6-4"><img src="../figures/w06_lifecycle.svg" alt="Create the player in onStart and release it in onStop." loading="lazy"><figcaption><b>Figure 6.4</b> — Create the player in onStart and release it in onStop.</figcaption></figure>
+<p><strong>Lifecycle.</strong> A player holds decoders, which are a limited hardware resource; some phones allow only a few hardware decoder instances at once. On API 24 and higher, create the player in <code>onStart()</code> and release it in <code>onStop()</code>. (Releasing in <code>onPause()</code> would stop video in multi-window mode while the app is still visible.) Always call <code>release()</code>; a leaked player keeps its decoder and its network connections. If audio must keep playing after the user leaves the screen, the player belongs in a <code>MediaSessionService</code>, not the Activity (section 6).</p>
+<div class="admonition warning">
+<p class="admonition-title">Pitfall — forgetting <code>prepare()</code></p>
+<p><code>setMediaItem()</code> only stores the item. Nothing loads until <code>prepare()</code>, and nothing plays until <code>playWhenReady = true</code> (or <code>play()</code>). A black <code>PlayerView</code> stuck in IDLE usually means <code>prepare()</code> was never called.</p>
+</div>
+<h2 id="5-track-selection-choosing-renditions-and-languages">5. Track selection: choosing renditions and languages</h2>
+<p>An HLS stream offers several <strong>renditions</strong> of the same content at different resolutions and bitrates. This is the multivariant playlist of Apple's public test stream, measured with <code>curl</code> (audio and subtitle groups omitted):</p>
+<table>
+<thead>
+<tr>
+<th>Rendition</th>
+<th><code>BANDWIDTH</code> (bit/s)</th>
+<th><code>RESOLUTION</code></th>
+<th>Video codec string</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>gear0</td>
+<td>41 457</td>
+<td>audio only</td>
+<td>—</td>
+</tr>
+<tr>
+<td>gear1</td>
+<td>263 851</td>
+<td>416 × 234</td>
+<td><code>avc1.4d400d</code></td>
+</tr>
+<tr>
+<td>gear2</td>
+<td>577 610</td>
+<td>640 × 360</td>
+<td><code>avc1.4d401e</code></td>
+</tr>
+<tr>
+<td>gear3</td>
+<td>915 905</td>
+<td>960 × 540</td>
+<td><code>avc1.4d401f</code></td>
+</tr>
+<tr>
+<td>gear4</td>
+<td>1 030 138</td>
+<td>1280 × 720</td>
+<td><code>avc1.4d401f</code></td>
+</tr>
+<tr>
+<td>gear5</td>
+<td>1 924 009</td>
+<td>1920 × 1080</td>
+<td><code>avc1.4d401f</code></td>
+</tr>
+</tbody>
+</table>
+<p>Using Week 5's codec-string decoding: <code>4d</code> = profile_idc 77 = H.264 <strong>Main</strong>, and the last byte is the level (<code>0d</code> = 1.3, <code>1e</code> = 3.0, <code>1f</code> = 3.1). <code>ffprobe</code> on gear3 confirms H.264 Main, 960 × 540 at 30000/1001 fps, with AAC-LC stereo at 22.05 kHz, carried in MPEG-TS in 181 segments of about 10 s (around 30 minutes).</p>
+<p>By default ExoPlayer adapts between all video renditions the device can decode, based on its bandwidth estimate. You narrow the choice with <strong><code>TrackSelectionParameters</code></strong>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">player</span><span class="p">.</span><span class="na">trackSelectionParameters</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="na">trackSelectionParameters</span>
+<span class="w">    </span><span class="p">.</span><span class="na">buildUpon</span><span class="p">()</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setMaxVideoSizeSd</span><span class="p">()</span><span class="w">               </span><span class="c1">// max 1279 × 719</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setPreferredAudioLanguage</span><span class="p">(</span><span class="s">"hi"</span><span class="p">)</span><span class="w">   </span><span class="c1">// prefer Hindi if offered</span>
+<span class="w">    </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+</code></pre></div>
+<div class="admonition example">
+<p class="admonition-title">Worked example — what does a data-saver cap buy?</p>
+<p><code>BANDWIDTH</code> is the peak bitrate of a rendition, so it gives an upper bound on data use. One hour at gear5: 1 924 009 bit/s × 3600 s ÷ 8 = 865 804 050 bytes ≈ <strong>866 MB/hour</strong>. At gear3: 915 905 × 3600 ÷ 8 ≈ <strong>412 MB/hour</strong>. At gear1: ≈ <strong>119 MB/hour</strong>.</p>
+<p><code>setMaxVideoSizeSd()</code> caps video at 1279 × 719. The odd numbers are deliberate: they exclude exactly 1280 × 720. Here gear4 and gear5 become ineligible, so the best the player may pick is gear3 (960 × 540). On a mobile data plan, that cap cuts worst-case use by more than half.</p>
+</div>
+<p>Other useful controls: <code>setMaxVideoBitrate()</code>, <code>setForceHighestSupportedBitrate(true)</code> (no adaptation, for testing), <code>setPreferredTextLanguage()</code>, and <code>setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)</code> for audio-only playback. <code>player.currentTracks</code> (a <code>Tracks</code> object) lists every track group, whether each track is supported on this device, and which ones are selected.</p>
+<h2 id="6-background-playback-with-mediasession">6. Background playback with MediaSession</h2>
+<p>A <code>MediaSession</code> publishes your player to the rest of the system: the media notification, the lock screen, Bluetooth headset buttons, Android Auto, Wear OS and Google Assistant. In Media3, <code>MediaSession</code> wraps a <code>Player</code> directly, so commands from those surfaces reach the player without glue code.</p>
+<p>For playback that survives leaving the app, host the player and session in a <code>MediaSessionService</code>. Media3 then shows the media notification and manages the foreground service for you while playback is active. The manifest needs:</p>
+<ul>
+<li>the service, with an intent filter for <code>androidx.media3.session.MediaSessionService</code>;</li>
+<li><code>android:foregroundServiceType="mediaPlayback"</code> on the service;</li>
+<li>the <code>FOREGROUND_SERVICE</code> and (on Android 14+) <code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code> permissions, plus <code>POST_NOTIFICATIONS</code> (requested at runtime on Android 13+) so the notification is visible.</li>
+</ul>
+<p>The UI then connects with a <code>MediaController</code> (built from a <code>SessionToken</code>), which implements the same <code>Player</code> interface — so your <code>PlayerView</code> code barely changes. Exercise E walks through this; it is optional this week and becomes part of Mini-project 2.</p>
+<h2 id="7-debugging-a-player">7. Debugging a player</h2>
+<ul>
+<li><strong><code>EventLogger</code>.</strong> <code>player.addAnalyticsListener(EventLogger())</code> logs every state change, track selection, format change, dropped-frame count and error to logcat under the tag <code>EventLogger</code>. Filter with <code>adb logcat -s EventLogger</code>. This is the first thing to add to any player.</li>
+<li><strong><code>PlaybackException</code>.</strong> Errors carry a numeric <code>errorCode</code> and a readable <code>errorCodeName</code>, grouped by cause: <code>ERROR_CODE_IO_*</code> (network, HTTP status, file not found), <code>ERROR_CODE_PARSING_*</code> (malformed container or manifest), <code>ERROR_CODE_DECODER_*</code> (codec init failed, format unsupported or exceeds capabilities), <code>ERROR_CODE_AUDIO_TRACK_*</code> and <code>ERROR_CODE_DRM_*</code>. The <em>group</em> tells you which layer of the stack failed.</li>
+<li><strong>System view.</strong> <code>adb shell dumpsys media_session</code> shows active sessions, their state and which app holds them. <code>adb logcat</code> with no filter shows codec-service messages (component names such as <code>c2.android.avc.decoder</code> for Google's software decoder or a vendor <code>c2.&lt;vendor&gt;…</code> name for hardware), which tells you whether hardware decoding is being used.</li>
+<li><strong>Format checks.</strong> <code>player.videoFormat</code> and <code>player.audioFormat</code> return the currently playing formats (codec, resolution, bitrate, frame rate) — the basis of next week's debug overlay.</li>
+</ul>
+<div class="admonition tip">
+<p class="admonition-title">Use Cursor well</p>
+<p>Paste an <code>EventLogger</code> excerpt into Cursor and ask it to explain each line. Then check its explanation against the <code>AnalyticsListener</code> reference docs; the habit of verifying is what you are building.</p>
+</div>
+<h2 id="8-hands-on-exercises">8. Hands-on exercises</h2>
+<h3 id="exercise-a-inspect-the-test-stream-before-you-play-it">Exercise A — Inspect the test stream before you play it</h3>
+<p>Goal: know what the player will see. Runs on any computer with <code>curl</code> and FFmpeg.</p>
+<div class="highlight"><pre><span></span><code><span class="nv">B</span><span class="o">=</span>https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9
+curl<span class="w"> </span>-s<span class="w"> </span><span class="nv">$B</span>/bipbop_16x9_variant.m3u8<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-A1<span class="w"> </span>EXT-X-STREAM-INF<span class="w">   </span><span class="c1"># renditions</span>
+curl<span class="w"> </span>-s<span class="w"> </span><span class="nv">$B</span>/gear3/prog_index.m3u8<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-12<span class="w">                         </span><span class="c1"># a media playlist</span>
+curl<span class="w"> </span>-s<span class="w"> </span><span class="nv">$B</span>/gear3/prog_index.m3u8<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-c<span class="w"> </span>EXTINF<span class="w">                   </span><span class="c1"># number of segments</span>
+ffprobe<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-show_entries<span class="w"> </span><span class="nv">stream</span><span class="o">=</span>codec_name,profile,width,height,r_frame_rate,sample_rate,channels<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-of<span class="w"> </span>compact<span class="w"> </span><span class="nv">$B</span>/gear3/prog_index.m3u8
+</code></pre></div>
+<p>Record in your notebook: the renditions table, the segment duration (<code>#EXT-X-TARGETDURATION</code>), the container of the segments, and the data-per-hour figure of each rendition. Decode each codec string by hand.</p>
+<h3 id="exercise-b-your-first-media3-player">Exercise B — Your first Media3 player</h3>
+<ol>
+<li>In Android Studio, create a new "Empty Views Activity" project (Kotlin, min SDK 24).</li>
+<li>
+<p>Add the dependencies to the module's <code>build.gradle.kts</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">media3Version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"1.11.1"</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"androidx.media3:media3-exoplayer:</span><span class="si">$</span><span class="n">media3Version</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"androidx.media3:media3-exoplayer-hls:</span><span class="si">$</span><span class="n">media3Version</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"androidx.media3:media3-ui:</span><span class="si">$</span><span class="n">media3Version</span><span class="s">"</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+</li>
+<li>
+<p>Add <code>&lt;uses-permission android:name="android.permission.INTERNET"/&gt;</code> to the manifest, and a <code>PlayerView</code> with id <code>player_view</code> to <code>activity_main.xml</code> (<code>androidx.media3.ui.PlayerView</code>, match_parent).</p>
+</li>
+<li>
+<p>Write the Activity:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">MainActivity</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AppCompatActivity</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">player</span><span class="p">:</span><span class="w"> </span><span class="n">ExoPlayer?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">lateinit</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">playerView</span><span class="p">:</span><span class="w"> </span><span class="n">PlayerView</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onCreate</span><span class="p">(</span><span class="n">savedInstanceState</span><span class="p">:</span><span class="w"> </span><span class="n">Bundle?</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">super</span><span class="p">.</span><span class="na">onCreate</span><span class="p">(</span><span class="n">savedInstanceState</span><span class="p">)</span>
+<span class="w">        </span><span class="n">setContentView</span><span class="p">(</span><span class="n">R</span><span class="p">.</span><span class="na">layout</span><span class="p">.</span><span class="na">activity_main</span><span class="p">)</span>
+<span class="w">        </span><span class="n">playerView</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">findViewById</span><span class="p">(</span><span class="n">R</span><span class="p">.</span><span class="na">id</span><span class="p">.</span><span class="na">player_view</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onStart</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">super</span><span class="p">.</span><span class="na">onStart</span><span class="p">()</span>
+<span class="w">        </span><span class="n">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ExoPlayer</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="k">this</span><span class="p">).</span><span class="na">build</span><span class="p">().</span><span class="na">also</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">exo</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">playerView</span><span class="p">.</span><span class="na">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">exo</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">addAnalyticsListener</span><span class="p">(</span><span class="n">EventLogger</span><span class="p">())</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">addListener</span><span class="p">(</span><span class="k">object</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="nc">Player</span><span class="p">.</span><span class="na">Listener</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onPlaybackStateChanged</span><span class="p">(</span><span class="n">state</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="n">Log</span><span class="p">.</span><span class="na">d</span><span class="p">(</span><span class="s">"W6"</span><span class="p">,</span><span class="w"> </span><span class="s">"state=</span><span class="si">$</span><span class="n">state</span><span class="s"> isPlaying=</span><span class="si">${</span><span class="n">exo</span><span class="p">.</span><span class="na">isPlaying</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">                </span><span class="p">}</span>
+<span class="w">                </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onPlayerError</span><span class="p">(</span><span class="n">error</span><span class="p">:</span><span class="w"> </span><span class="n">PlaybackException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="n">Log</span><span class="p">.</span><span class="na">e</span><span class="p">(</span><span class="s">"W6"</span><span class="p">,</span><span class="w"> </span><span class="s">"error </span><span class="si">${</span><span class="n">error</span><span class="p">.</span><span class="na">errorCodeName</span><span class="si">}</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">)</span>
+<span class="w">                </span><span class="p">}</span>
+<span class="w">            </span><span class="p">})</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">setMediaItem</span><span class="p">(</span><span class="n">MediaItem</span><span class="p">.</span><span class="na">fromUri</span><span class="p">(</span>
+<span class="w">                </span><span class="s">"https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8"</span><span class="p">))</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">prepare</span><span class="p">()</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">playWhenReady</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onStop</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">super</span><span class="p">.</span><span class="na">onStop</span><span class="p">()</span>
+<span class="w">        </span><span class="n">playerView</span><span class="p">.</span><span class="na">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">        </span><span class="n">player</span><span class="o">?.</span><span class="na">release</span><span class="p">()</span>
+<span class="w">        </span><span class="n">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+</li>
+<li>
+<p>Run it on your phone and watch <code>adb logcat -s W6 EventLogger</code>. Write down: the sequence of states, how long BUFFERING lasted at start-up, and which video format was selected first and after 30 seconds.</p>
+</li>
+<li>Break it on purpose: (a) remove <code>media3-exoplayer-hls</code> and note the error; (b) change the URL to a missing file and note the <code>errorCodeName</code>; (c) turn on aeroplane mode mid-play and note what happens to the state.</li>
+</ol>
+<h3 id="exercise-c-data-saver-and-track-inspection">Exercise C — Data saver and track inspection</h3>
+<ol>
+<li>After <code>prepare()</code>, apply <code>setMaxVideoSizeSd()</code>. Predict the highest rendition the player may pick (section 5), then confirm it by logging <code>exo.videoFormat</code> from <code>onTracksChanged</code> and from a 5-second repeating <code>Handler</code> post.</li>
+<li>Log every track in <code>exo.currentTracks</code>: for each group, the type, each format's <code>width × height</code>, <code>bitrate</code>, <code>codecs</code>, and whether it is supported and selected.</li>
+<li>Try <code>setForceHighestSupportedBitrate(true)</code> and compare start-up buffering time with Exercise B.</li>
+</ol>
+<h3 id="exercise-d-play-your-own-files-progressive">Exercise D — Play your own files (progressive)</h3>
+<p>Copy Week 5's files to the phone (<code>adb push remux.mp4 remux.mkv remux.ts /sdcard/Download/</code>) and, for a quick test, play them with <code>MediaItem.fromUri("file:///sdcard/Download/remux.mp4")</code> (on recent Android versions, reading shared storage needs a permission or the system file picker — use <code>ActivityResultContracts.OpenDocument()</code> and play the returned <code>content://</code> URI). Note which extractor ExoPlayer used for each container in <code>EventLogger</code>, and whether a file without <code>+faststart</code> starts more slowly over HTTP than one with it (serve them with <code>python3 -m http.server</code> on your laptop and use its LAN address).</p>
+<h3 id="exercise-e-stretch-background-playback-with-mediasessionservice">Exercise E — (Stretch) Background playback with MediaSessionService</h3>
+<p>Add <code>media3-session</code>, move the player into a <code>MediaSessionService</code> as in the tutorial's section 2.1, declare the service and permissions (section 6), and connect from the Activity with a <code>MediaController</code>. Success: audio keeps playing with the screen off, and play/pause works from the notification and from Bluetooth earphones. Check <code>adb shell dumpsys media_session</code>.</p>
+<h2 id="9-common-pitfalls">9. Common pitfalls</h2>
+<ul>
+<li><strong>Missing format modules</strong> (<code>-hls</code>, <code>-dash</code>): the item fails with a "no suitable media source" style error.</li>
+<li><strong>Never calling <code>prepare()</code></strong>, or calling player methods from a background thread.</li>
+<li><strong>Leaking the player</strong>: not releasing in <code>onStop</code>, so decoders stay allocated and the next screen's player fails to get one.</li>
+<li><strong>Using <code>onPause</code>/<code>onResume</code> for creation and release on API 24+</strong>, which breaks multi-window.</li>
+<li><strong>Treating <code>BANDWIDTH</code> as average bitrate</strong> — it is the peak; <code>AVERAGE-BANDWIDTH</code> (if present) is the average.</li>
+<li><strong>Assuming ExoPlayer removes device differences</strong>: decoders, audio routing and hardware limits are still per device.</li>
+<li><strong>Cleartext HTTP blocked</strong>: since Android 9, plain <code>http://</code> URLs fail unless you allow them in a network security config. Use HTTPS (or allow your laptop's address only for testing).</li>
+<li><strong>Ignoring <code>onPlayerError</code></strong>: without it, failures look like an endless spinner.</li>
+<li><strong>Using the deprecated <code>com.google.android.exoplayer2</code> artefacts</strong> from old blog posts.</li>
+</ul>
+<h2 id="10-self-test">10. Self-test</h2>
+<ol>
+<li>Name the layer you would use to (a) play an HLS stream, (b) trim a video without writing codec code, (c) build a low-latency drum pad, (d) read an MP4's tracks without decoding.</li>
+<li>Give two reasons ExoPlayer is preferred over <code>MediaPlayer</code>, and one thing ExoPlayer still leaves to the device.</li>
+<li>Why does decoding normally happen in a separate system process, and what is the Binder boundary in the stack diagram?</li>
+<li>Which ExoPlayer component decides <em>which</em> rendition to play, and which decides <em>how much</em> to buffer?</li>
+<li>A player shows a spinner forever. Its state is BUFFERING and <code>playWhenReady</code> is true. Give two possible causes. What if the state were IDLE?</li>
+<li>When is <code>isPlaying</code> false even though the state is READY?</li>
+<li>Why create the player in <code>onStart()</code> and release it in <code>onStop()</code> rather than in <code>onResume()</code>/<code>onPause()</code>?</li>
+<li>With <code>setMaxVideoSizeSd()</code> on the test stream, which rendition is the highest the player may pick, and why does the cap use 1279 × 719?</li>
+<li>Compute the maximum data used by one hour of gear2 (<code>BANDWIDTH</code> 577 610).</li>
+<li>Decode <code>avc1.4d401e</code>.</li>
+<li>Your logcat shows <code>ERROR_CODE_DECODER_INIT_FAILED</code> on one phone only. Which layer failed, and what would you check?</li>
+<li>What three things does a <code>MediaSessionService</code> give you that an Activity-owned player does not?</li>
+</ol>
+<h2 id="11-further-reading">11. Further reading</h2>
+<ul>
+<li><strong>Android Developers, "Media3" documentation:</strong> the ExoPlayer guide (hello world, player events, track selection, customisation, troubleshooting) at developer.android.com/media/media3/exoplayer.</li>
+<li><strong>Media3 release notes</strong> — developer.android.com/jetpack/androidx/releases/media3 and RELEASENOTES.md in github.com/androidx/media.</li>
+<li><strong>Android Developers Blog, "Media3 1.11 — What's new?"</strong> (August 2026).</li>
+<li><strong>Media3 source and demo app</strong> — github.com/androidx/media (the <code>demos/main</code> app is a good reference player).</li>
+<li><strong>Android Developers, "Background playback with a MediaSessionService"</strong> and "Foreground service types" (<code>mediaPlayback</code>).</li>
+<li><strong>Android Developers, "Supported media formats"</strong> — codecs and containers the platform guarantees.</li>
+<li><strong>Apple, HLS examples</strong> (developer.apple.com/streaming/examples) — the source of the bipbop test streams.</li>
+<li><strong>Android Source, "Media" architecture pages</strong> (source.android.com/docs/core/media) — the system-service side, for Phase 5.</li>
+</ul>
+<section class="answer-key" id="answers"><h2 id="answer-key">Answer key</h2>
+<ol>
+<li>(a) Media3 ExoPlayer; (b) Media3 Transformer; (c) Oboe/AAudio; (d) <code>MediaExtractor</code>.</li>
+<li>It ships in your APK, so behaviour is the same on every Android version and OEM; it is open source and customisable (data sources, extractors, renderers, buffering, ABR); it supports HLS/DASH/DRM well. It still relies on the device's <code>MediaCodec</code> decoders and audio output, so codec support and bugs remain device-specific.</li>
+<li>Parsing and decoding untrusted media is risky (the Stagefright bugs showed this), so Android runs extractors and codecs in small, sandboxed processes with minimal permissions. The Binder boundary is the inter-process call between your app's <code>MediaCodec</code>/<code>MediaExtractor</code> objects and those services.</li>
+<li><code>TrackSelector</code> chooses tracks and renditions (including ABR); <code>LoadControl</code> decides buffer targets.</li>
+<li>Network too slow or stalled (bandwidth below the lowest rendition, or connection lost), a server returning data slowly, or a buffer target set too high. IDLE means <code>prepare()</code> was never called, or an error occurred (check <code>onPlayerError</code>), or <code>stop()</code> was called.</li>
+<li>When <code>playWhenReady</code> is false (paused) or playback is suppressed, for example after a transient loss of audio focus.</li>
+<li>From API 24, an app in multi-window mode can be visible but paused; releasing in <code>onPause()</code> would stop its video. <code>onStart</code>/<code>onStop</code> follow visibility.</li>
+<li>gear3, 960 × 540. The cap is 1279 × 719 so that 1280 × 720 (gear4) and 1920 × 1080 (gear5) are excluded while anything below 720p is allowed.</li>
+<li>577 610 × 3600 ÷ 8 = 259 924 500 bytes ≈ <strong>260 MB per hour</strong> (an upper bound, since <code>BANDWIDTH</code> is the peak).</li>
+<li>H.264 (<code>avc1</code>), profile_idc 0x4d = 77 = <strong>Main</strong>, constraint byte 0x40, level_idc 0x1e = 30 = <strong>level 3.0</strong>.</li>
+<li>The decoder layer: <code>MediaCodec</code> could not create or configure a decoder. Check that device's codec list for the codec, profile, level and resolution (Week 10), whether too many decoders are already in use (a leaked player), and logcat lines from the codec service.</li>
+<li>Playback that continues when the Activity is gone, system media controls (notification, lock screen, Bluetooth, Auto, Wear), and automatic foreground-service handling while playing.</li>
+</ol></section>
+    <div class="pager"><a href="week-05.html">← Week 5: Containers vs Codecs, FFmpeg exercises &amp; Level 1 checkpoint</a><span></span></div>
+  </article>
+</div>
+<footer class="site">Prepared for Arunkumar Maniam Rajan · Built 2026-11-09 ·
+Progress checkmarks are stored only in this browser (localStorage).</footer></body></html>
