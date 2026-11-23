@@ -1,0 +1,750 @@
+<!doctype html><html lang="en-IN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 8: Adaptive bitrate &amp; a Media3 debug overlay — Mobile Multimedia Study</title>
+<link rel="stylesheet" href="../assets/pygments.css"><link rel="stylesheet" href="../assets/content.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script defer src="../assets/app.js"></script></head><body><div class="topbar"><div class="inner">
+<a class="brand" href="../index.html">Mobile Multimedia Study<small>52-week roadmap</small></a>
+<nav><a href="week-01.html">W1</a><a href="week-02.html">W2</a><a href="week-03.html">W3</a><a href="week-04.html">W4</a><a href="week-05.html">W5</a><a href="week-06.html">W6</a><a href="week-07.html">W7</a><a href="week-08.html">W8</a><a href="../index.html">Roadmap</a></nav></div><div class="readbar"></div></div>
+<section class="wk-hero"><div class="inner">
+  <div class="kicker">Week 8 of 52 · Phase 2 — Platform playback (weeks 6–9)</div>
+  <h1>Adaptive bitrate &amp; a Media3 debug overlay</h1>
+  <div class="meta"><span><span class="badge b-sent">SENT</span></span><span>Tutorial § 2.6 Streaming: HLS, DASH and Adaptive Bitrate (ABR part), Exercise 2.13 throttling, Mini-project 2 (Android)</span>
+    <span>Sent: 2026-11-23</span><span>Study time: 8–10 hours</span></div>
+  <p class="summary">How a player decides which rung of the ladder to fetch next. Throughput estimation, throughput-based vs buffer-based (BBA, BOLA) vs hybrid ABR, the exact rules inside Media3&#x27;s DefaultBandwidthMeter, AdaptiveTrackSelection and DefaultLoadControl, oscillation and how hysteresis prevents it — then the Android half of Mini-project 2, a debug overlay built from AnalyticsListener events, tested by throttling the network and analysing the log.</p>
+  <div class="actions">
+    <a class="btn" href="../pdf/Week08_Adaptive_bitrate_and_a_Media3_debug_overlay.pdf" download>⬇ Download PDF · 21 pages</a>
+    <button class="btn secondary" id="mark-done" type="button">Mark week as completed</button>
+    <span id="items-progress" style="color:#4b5563;font-size:.92rem"></span>
+  </div>
+</div></section>
+<div class="layout">
+  <aside class="toc"><h4>On this page</h4><ol><li class="l2"><a href="#how-to-use-this-guide">How to use this guide</a></li><li class="l2"><a href="#1-what-abr-is-trying-to-do">1. What ABR is trying to do</a></li><li class="l2"><a href="#2-measuring-the-network-the-bandwidth-estimate">2. Measuring the network: the bandwidth estimate</a></li><li class="l2"><a href="#3-throughput-based-abr-adaptivetrackselection">3. Throughput-based ABR: AdaptiveTrackSelection</a></li><li class="l2"><a href="#4-the-buffer-loadcontrol-and-buffer-dynamics">4. The buffer: LoadControl and buffer dynamics</a></li><li class="l2"><a href="#5-buffer-based-and-hybrid-abr">5. Buffer-based and hybrid ABR</a></li><li class="l2"><a href="#6-oscillation-and-how-to-prevent-it">6. Oscillation and how to prevent it</a></li><li class="l2"><a href="#7-observing-abr-in-media3">7. Observing ABR in Media3</a></li><li class="l2"><a href="#8-mini-project-2-android-the-debug-overlay">8. Mini-project 2 (Android): the debug overlay</a></li><li class="l2"><a href="#9-throttling-the-network-on-mobile">9. Throttling the network on mobile</a></li><li class="l2"><a href="#10-hands-on-exercises">10. Hands-on exercises</a></li><li class="l3"><a href="#exercise-a-a-4-rung-ladder-and-its-thresholds">Exercise A — A 4-rung ladder and its thresholds</a></li><li class="l3"><a href="#exercise-b-mini-project-2-the-debug-overlay-kotlin">Exercise B — Mini-project 2: the debug overlay (Kotlin)</a></li><li class="l3"><a href="#exercise-c-throttle-and-watch-the-switches">Exercise C — Throttle and watch the switches</a></li><li class="l3"><a href="#exercise-d-analyse-the-log-then-change-one-parameter">Exercise D — Analyse the log, then change one parameter</a></li><li class="l3"><a href="#exercise-e-stretch-start-up-rung-and-debugtextviewhelper">Exercise E — (Stretch) Start-up rung and DebugTextViewHelper</a></li><li class="l2"><a href="#11-common-pitfalls">11. Common pitfalls</a></li><li class="l2"><a href="#12-self-test">12. Self-test</a></li><li class="l2"><a href="#13-further-reading">13. Further reading</a></li><li class="l2"><a href="#answer-key">Answer key</a></li></ol></aside>
+  <article class="content" data-week="8"><h2 id="how-to-use-this-guide">How to use this guide</h2>
+<p>This guide covers the <strong>ABR part of tutorial section 2.6</strong>, the throttling step at the end of <strong>Exercise 2.13</strong>, and the Android half of <strong>Mini-project 2</strong> ("HLS player with debug overlay: current rendition, buffer health, dropped frames, bandwidth estimate"). Last week you built ladders and saw <em>what</em> a player can choose between. This week is about <em>how it chooses</em>, and how to watch it choose.</p>
+<p>Where the numbers come from:</p>
+<ul>
+<li><strong>Measured</strong> (23 Nov 2026, FFmpeg 7.1): a 4-rung HLS ladder made from a 60 s synthetic clip (<code>testsrc2</code> 1920×1080 at 24 fps plus a 440 Hz tone) with last week's settings plus a 360p rung. Its <code>BANDWIDTH</code> values and segment sizes are used throughout.</li>
+<li><strong>Read from the source code</strong>: every Media3 default quoted here was checked against the <code>androidx/media</code> <strong>1.11.1</strong> release (the same version as Week 6), in <code>AdaptiveTrackSelection.java</code>, <code>DefaultBandwidthMeter.java</code> and <code>DefaultLoadControl.java</code>. Defaults change between releases, so re-check if you upgrade.</li>
+<li><strong>Simulated</strong>: the timelines in Figures 8.4 and 8.6 come from a small Python model of those defaults driven by the measured segment sizes. It is a teaching model, not a recording from a phone. Exercise C is where you get the real thing.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Session</th>
+<th>Suggested activity</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Sections 1–3: the ABR loop, bandwidth estimation, throughput-based ABR in Media3. Exercise A.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sections 4–6: buffers, buffer-based and hybrid ABR, oscillation. Worked examples by hand.</td>
+<td>1.5 h</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Sections 7–8: observing ABR, building the overlay. Exercise B.</td>
+<td>2.5 h</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Section 9 and device lab: throttle and watch switches (Exercise C), analyse the log (Exercise D).</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Exercise E if time, self-test and notebook notes.</td>
+<td>1 h</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Learning objectives.</strong></p>
+<ol>
+<li>Explain the ABR control loop and the QoE metrics it trades off (start-up time, rebuffering, average quality, switches).</li>
+<li>Explain how <code>DefaultBandwidthMeter</code> turns segment downloads into a bitrate estimate, and why the first estimate is a guess.</li>
+<li>Compute, for a given ladder and estimate, which rung <code>AdaptiveTrackSelection</code> picks, using <code>bandwidthFraction</code> and the buffer rules (<code>minDurationForQualityIncreaseMs</code>, <code>maxDurationForQualityDecreaseMs</code>).</li>
+<li>Describe <code>DefaultLoadControl</code>'s buffer thresholds and predict how fast a buffer drains when the network drops below the current rung.</li>
+<li>Compare throughput-based, buffer-based (BBA, BOLA) and hybrid ABR, and explain where oscillation comes from.</li>
+<li>Build a Media3 debug overlay that shows the playing and loading rungs, the bandwidth estimate, buffer and dropped frames, and logs them for analysis.</li>
+<li>Throttle the network on an emulator, a real phone and a laptop, and read a switch from the logs.</li>
+</ol>
+<h2 id="1-what-abr-is-trying-to-do">1. What ABR is trying to do</h2>
+<p>Week 7 ended with a ladder: the same video at several bitrates, cut into segments that all start with a keyframe at the same times. Before each segment the player must answer one question: <strong>which rung next?</strong></p>
+<figure id="fig-8-1"><img src="../figures/w08_abr_loop.svg" alt="The ABR loop in Media3. Every segment download feeds the bandwidth estimate; the estimate and the buffer level decide the next rung. Your overlay listens to the same signals." loading="lazy"><figcaption><b>Figure 8.1</b> — The ABR loop in Media3. Every segment download feeds the bandwidth estimate; the estimate and the buffer level decide the next rung. Your overlay listens to the same signals.</figcaption></figure>
+<p>There is no perfect answer, because the player has to predict the network for the next few seconds. It balances five <strong>quality-of-experience (QoE)</strong> measures from the tutorial:</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>What the viewer notices</th>
+<th>Pushes ABR to…</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Start-up time</strong></td>
+<td>Spinner before the first frame</td>
+<td>start low (small first segment)</td>
+</tr>
+<tr>
+<td><strong>Rebuffering</strong> (stalls)</td>
+<td>Frozen picture mid-play — the worst outcome</td>
+<td>be cautious, keep a buffer</td>
+</tr>
+<tr>
+<td><strong>Average bitrate / quality</strong></td>
+<td>Blurry vs sharp</td>
+<td>be aggressive</td>
+</tr>
+<tr>
+<td><strong>Switches</strong></td>
+<td>Visible jumps in sharpness</td>
+<td>change rarely</td>
+</tr>
+<tr>
+<td><strong>Failures</strong></td>
+<td>Playback error</td>
+<td>(not ABR's job, but bad ladders cause it)</td>
+</tr>
+</tbody>
+</table>
+<p>Studies of large services consistently find that viewers tolerate lower quality far better than stalls, so every practical algorithm is built to avoid rebuffering first, then maximise quality, then limit switching.</p>
+<div class="admonition note">
+<p class="admonition-title">The buffer is a shock absorber</p>
+<p>If you have 20 s of video downloaded and the network stops completely, playback continues for 20 s. The buffer converts short network dips into "nothing happened", and gives the ABR time to react. A large buffer makes ABR easy; a small one (live streaming, Week 7 section 7) makes it hard.</p>
+</div>
+<h2 id="2-measuring-the-network-the-bandwidth-estimate">2. Measuring the network: the bandwidth estimate</h2>
+<p>A player cannot ask the network how fast it is. It can only time its own downloads. Each finished transfer gives one <strong>throughput sample</strong>:</p>
+<p class="eq">sample (bit/s) = bytes × 8 ÷ transfer time (s)</p>
+
+<p>A single sample is noisy: one segment may meet a congested cell, the next may not. So the player combines recent samples into an <strong>estimate</strong>. Common choices are a moving average, an exponentially weighted moving average (EWMA), a harmonic mean (it punishes low samples, which is cautious), or a percentile.</p>
+<p><strong>What Media3 does.</strong> <code>DefaultBandwidthMeter</code> (the default; <code>ExoPlayer.Builder</code> uses one shared instance per app process, so a second video in the same app starts with what the first one learned) works like this in 1.11.1:</p>
+<ol>
+<li>It listens to every network transfer through the <code>DataSource</code> (it is a <code>TransferListener</code>).</li>
+<li>When a transfer ends, it computes the sample above and adds it to a <strong>sliding window</strong> weighted by <strong>√bytes</strong>, so big downloads count more than tiny ones. The window holds a total weight of <strong>2000</strong> (<code>DEFAULT_SLIDING_WINDOW_MAX_WEIGHT</code>); the oldest samples fall out.</li>
+<li>The estimate is the <strong>weighted median</strong> (50th percentile) of the window, not the mean, so one freak sample cannot move it much.</li>
+<li>Until the meter has seen <strong>2 s</strong> of transfers or <strong>512 KiB</strong>, it reports an <strong>initial estimate</strong> instead, chosen by the network type (Wi-Fi, 2G … 5G) and the country of the SIM or locale.</li>
+</ol>
+<div class="admonition example">
+<p class="admonition-title">Worked example — how many segments does the window remember?</p>
+<p>A 1080p segment from the measured ladder is about 2 636 839 B (39 552 580 B ÷ 15). Its weight is √2 636 839 ≈ <strong>1624</strong>. The window holds 2000, so after one 1080p segment the previous samples keep only 376 of weight: the median is essentially the <strong>latest segment's</strong> throughput. A 360p segment (≈ 439 231 B) weighs ≈ 663, so about <strong>three</strong> 360p segments fit.
+Lesson: with multi-megabyte segments, Media3's estimate reacts within one segment. That is fast, but it also means one unlucky segment can move it — which is why the selection logic adds a safety factor and buffer rules (section 3).</p>
+</div>
+<p>The initial estimates for <strong>India</strong> in 1.11.1 (from the country table in <code>DefaultBandwidthMeter</code>) are:</p>
+<table>
+<thead>
+<tr>
+<th>Network type</th>
+<th>Initial estimate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wi-Fi</td>
+<td>3.2 Mbit/s</td>
+</tr>
+<tr>
+<td>2G</td>
+<td>0.98 Mbit/s</td>
+</tr>
+<tr>
+<td>3G</td>
+<td>0.86 Mbit/s</td>
+</tr>
+<tr>
+<td>4G</td>
+<td>1.2 Mbit/s</td>
+</tr>
+<tr>
+<td>5G NSA</td>
+<td>2.1 Mbit/s</td>
+</tr>
+<tr>
+<td>5G SA</td>
+<td>1.3 Mbit/s</td>
+</tr>
+</tbody>
+</table>
+<p>If the network type cannot be determined, the default is 1 Mbit/s. You can override it with <code>DefaultBandwidthMeter.Builder(context).setInitialBitrateEstimate(bitsPerSecond)</code> — useful when your app knows better (for example, from the last session).</p>
+<div class="admonition warning">
+<p class="admonition-title">Pitfall — throughput is not link speed</p>
+<p>A 4 KB playlist request is dominated by the round-trip time, so its "throughput" is tiny even on fast Wi-Fi. That is why samples are weighted by size (and why Media3's experimental meter also estimates <strong>time-to-first-byte</strong>, section 3). When you read your own logs, never compare a playlist download with a segment download.</p>
+</div>
+<h2 id="3-throughput-based-abr-adaptivetrackselection">3. Throughput-based ABR: AdaptiveTrackSelection</h2>
+<p>The classic rule from the tutorial is: <strong>pick the highest rung whose bitrate is below a fraction of the estimate.</strong> In Media3 that rule lives in <code>AdaptiveTrackSelection</code>, which <code>DefaultTrackSelector</code> uses by default.</p>
+<p><strong>Step 1 — the usable bandwidth.</strong></p>
+<p class="eq">allocated = estimate × bandwidthFraction</p>
+
+<ul>
+<li><code>bandwidthFraction</code> defaults to <strong>0.7</strong>: keep 30 % in reserve for estimation error.</li>
+<li>If the bandwidth meter also provides a <strong>time-to-first-byte</strong> (TTFB) estimate, the result is further multiplied by (T − TTFB) ÷ T, where T is the next segment's duration, to remove the time a request waits before data flows. <code>DefaultBandwidthMeter</code> does not provide one (its <code>getTimeToFirstByteEstimateUs()</code> returns "unset"), so with the defaults the factor is 1; <code>ExperimentalBandwidthMeter</code> (marked <code>@ExperimentalApi</code>, still being validated) does.</li>
+<li>With several adaptive groups (for example DASH with separate video and audio adaptation), the total is shared between them; with muxed HLS like our ladder, video gets all of it.</li>
+</ul>
+<p><strong>Step 2 — the ideal rung.</strong> Walk the rungs from highest to lowest and take the first whose <code>Format.bitrate</code> ≤ allocated. For HLS, <code>Format.bitrate</code> is the <strong>peak</strong>, i.e. the <code>BANDWIDTH</code> attribute (Week 7), not <code>AVERAGE-BANDWIDTH</code>. If none fits, take the lowest.</p>
+<figure id="fig-8-2"><img src="../figures/w08_thresholds.svg" alt="The measured ladder and the estimate each rung needs (BANDWIDTH ÷ 0.7). The dashed lines are Media3&#x27;s initial estimates for India." loading="lazy"><figcaption><b>Figure 8.2</b> — The measured ladder and the estimate each rung needs (BANDWIDTH ÷ 0.7). The dashed lines are Media3&#x27;s initial estimates for India.</figcaption></figure>
+<div class="admonition example">
+<p class="admonition-title">Worked example — which rung does playback start on?</p>
+<p>Ladder (measured <code>BANDWIDTH</code>): 1080p 5 514 416, 720p 3 134 336, 480p 1 633 344, 360p 900 144 bit/s.
+<strong>On Wi-Fi in India</strong>: 3.2 × 0.7 = 2.24 Mbit/s → 720p (3.13) does not fit, 480p (1.63) does → <strong>starts on 480p</strong>.
+<strong>On 4G in India</strong>: 1.2 × 0.7 = 0.84 Mbit/s → even 360p (0.90) does not fit → <strong>starts on the lowest rung, 360p</strong>.
+To <em>reach</em> 720p the estimate must be at least 3.134 ÷ 0.7 = <strong>4.48 Mbit/s</strong>; 1080p needs <strong>7.88 Mbit/s</strong>.
+With a meter that estimates TTFB (the experimental one) and 4 s segments, an estimate of 5 Mbit/s gives 5 × 0.7 × 3.7/4 = 3.24 Mbit/s at TTFB 300 ms (720p fits), but 5 × 0.7 × 3.5/4 = 3.06 Mbit/s at 500 ms (480p). Latency matters, not only bandwidth — on high-latency mobile links, short segments lose a bigger share of their time to waiting.</p>
+</div>
+<p><strong>Step 3 — buffer-aware hysteresis.</strong> Before committing, <code>AdaptiveTrackSelection</code> compares the ideal rung with the rung of the last loaded segment and applies two rules (defaults in brackets):</p>
+<ul>
+<li><strong>Switch up only with enough buffer</strong> — <code>minDurationForQualityIncreaseMs</code> (<strong>10 000</strong>). If less than 10 s is buffered, an up-switch is postponed. Reason: a higher rung means bigger segments, which is risky when there is little cushion.</li>
+<li><strong>Defer switching down while the buffer is healthy</strong> — <code>maxDurationForQualityDecreaseMs</code> (<strong>25 000</strong>). If 25 s or more is buffered, the player keeps the current rung even though the estimate says it is too high, and spends buffer instead of quality.</li>
+<li>For <strong>live</strong> streams the up-switch threshold is capped at <strong>75 %</strong> of the distance to the live edge (<code>DEFAULT_BUFFERED_FRACTION_TO_LIVE_EDGE_FOR_QUALITY_INCREASE</code>), because a live buffer can never reach 10 s if you play 6 s behind the edge.</li>
+</ul>
+<p><strong>Step 4 — discarding to upgrade faster.</strong> When an up-switch happens with a long buffer, already-downloaded low-quality segments could keep the screen blurry for a long time. <code>AdaptiveTrackSelection</code> may discard buffered segments that start more than <code>minDurationToRetainAfterDiscardMs</code> (<strong>25 000</strong>) ahead of the playhead and re-fetch them in better quality — but only if they are at most <strong>1279 × 719</strong> (it never throws away HD it already has).</p>
+<p>All four tunables are constructor arguments of <code>AdaptiveTrackSelection.Factory(minDurationForQualityIncreaseMs, maxDurationForQualityDecreaseMs, minDurationToRetainAfterDiscardMs, bandwidthFraction)</code>, shown in Exercise B. Most apps never change them; you will change them once in Exercise D to <em>see</em> what they do.</p>
+<div class="admonition tip">
+<p class="admonition-title">Rules that sit above ABR</p>
+<p><code>TrackSelectionParameters</code> from Week 6 filter the ladder <em>before</em> ABR runs: <code>setMaxVideoSizeSd()</code>, <code>setMaxVideoBitrate()</code>, <code>setMinVideoBitrate()</code>, <code>setForceLowestBitrate()</code> and <code>setForceHighestSupportedBitrate()</code>. A data-saver setting is a cap; the ABR still adapts inside the allowed rungs.</p>
+</div>
+<h2 id="4-the-buffer-loadcontrol-and-buffer-dynamics">4. The buffer: LoadControl and buffer dynamics</h2>
+<p>ABR decides <em>which</em> rung; <strong><code>LoadControl</code></strong> decides <em>whether to download at all</em> right now (Week 6). Media3 1.11.1's <code>DefaultLoadControl</code> defaults for streaming:</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>minBufferMs</code></td>
+<td>50 000</td>
+<td>Keep loading while less than this is buffered</td>
+</tr>
+<tr>
+<td><code>maxBufferMs</code></td>
+<td>50 000</td>
+<td>Stop loading at this much</td>
+</tr>
+<tr>
+<td><code>bufferForPlaybackMs</code></td>
+<td>1 000</td>
+<td>Media needed to start (or resume after a seek)</td>
+</tr>
+<tr>
+<td><code>bufferForPlaybackAfterRebufferMs</code></td>
+<td>2 000</td>
+<td>Media needed to resume after a stall</td>
+</tr>
+</tbody>
+</table>
+<p>With min = max, the player simply keeps the buffer topped up at about 50 s. (Older releases used a 2.5 s / 5 s start threshold; this is one of those defaults that changes — always check the version you ship.) Set them with <code>DefaultLoadControl.Builder().setBufferDurationsMs(min, max, forPlayback, afterRebuffer)</code>.</p>
+<figure id="fig-8-3"><img src="../figures/w08_buffer_zones.svg" alt="The buffer zones that Media3&#x27;s defaults create. The rung rules of section 3 and the load rules above all key off the same number: seconds buffered ahead of the playhead." loading="lazy"><figcaption><b>Figure 8.3</b> — The buffer zones that Media3&#x27;s defaults create. The rung rules of section 3 and the load rules above all key off the same number: seconds buffered ahead of the playhead.</figcaption></figure>
+<p><strong>Buffer dynamics.</strong> While playing, the buffer gains one segment duration T per download and loses the download time:</p>
+<p class="eq">Δbuffer per segment = T − (segment bytes × 8 ÷ throughput)</p>
+
+<p>If the rung's real bitrate is below the throughput, Δ is positive and the buffer grows; above it, the buffer drains.</p>
+<div class="admonition example">
+<p class="admonition-title">Worked example — how long can 1080p survive a drop to 2.5 Mbit/s?</p>
+<p>A 1080p segment (2 636 839 B) at 2.5 Mbit/s takes 2 636 839 × 8 ÷ 2 500 000 = <strong>8.44 s</strong> for T = 4 s of video. Each segment costs 4.44 s of buffer, i.e. the buffer drains at 4.44 ÷ 8.44 ≈ <strong>0.53 s per second</strong>.
+Starting from ~51 s, the player keeps 1080p until the buffer falls below 25 s (<code>maxDurationForQualityDecreaseMs</code>): (51 − 25) ÷ 0.53 ≈ <strong>49 s</strong> of continued 1080p on a link that cannot sustain it — and no stall. Then the estimate (≈ 2.5 × 0.7 = 1.75 Mbit/s) selects 480p. Figure 8.4 shows exactly this in the simulator.
+The same drop with only 6 s buffered (the first seconds of playback) would select 480p immediately, because the down-switch is only deferred when ≥ 25 s is buffered.</p>
+</div>
+<figure id="fig-8-4"><img src="../figures/w08_sim_step.svg" alt="Simulated Media3-like behaviour with the measured ladder: estimate, rung and buffer on a 10 → 2.5 → 6 Mbit/s network. Start on 480p (initial estimate), up to 1080p once 10 s is buffered, deferred down-switch on the drop, then 720p on 6 Mbit/s (1080p would need 7.88 Mbit/s)." loading="lazy"><figcaption><b>Figure 8.4</b> — Simulated Media3-like behaviour with the measured ladder: estimate, rung and buffer on a 10 → 2.5 → 6 Mbit/s network. Start on 480p (initial estimate), up to 1080p once 10 s is buffered, deferred down-switch on the drop, then 720p on 6 Mbit/s (1080p would need 7.88 Mbit/s).</figcaption></figure>
+<div class="admonition note">
+<p class="admonition-title">Mobile note — why 50 s, and when to change it</p>
+<p>A deep buffer protects against tunnels, lifts and cell handovers, and lets the radio sleep between bursts (good for battery). The costs: memory, and wasted data if the user quits after 10 s (on a 5.5 Mbit/s rung, 50 s is about 34 MB). Short-form feeds often lower <code>maxBufferMs</code>; live streams are limited by the live offset anyway.</p>
+</div>
+<h2 id="5-buffer-based-and-hybrid-abr">5. Buffer-based and hybrid ABR</h2>
+<p><strong>Buffer-based ABR</strong> ignores the bandwidth estimate and picks the rung from the buffer level alone. The idea (BBA, Huang et al., SIGCOMM 2014, from Netflix measurements): if the buffer is growing, you are fetching faster than you play, so you can afford more.</p>
+<figure id="fig-8-5"><img src="../figures/w08_bba_map.svg" alt="A BBA-style map on the measured ladder: lowest rung inside an 8 s reservoir, highest above 32 s, a linear map in between." loading="lazy"><figcaption><b>Figure 8.5</b> — A BBA-style map on the measured ladder: lowest rung inside an 8 s reservoir, highest above 32 s, a linear map in between.</figcaption></figure>
+<ul>
+<li><strong>Strengths</strong>: no estimator to fool; very few stalls; stable in steady state.</li>
+<li><strong>Weaknesses</strong>: start-up is poor (an empty buffer means the lowest rung, even on fibre), it needs a large buffer to work in (bad for live), and it reacts late to a sudden drop.</li>
+</ul>
+<p><strong>BOLA</strong> (Spiteri, Urgaonkar and Sitaraman, IEEE INFOCOM 2016) puts buffer-based ABR on a mathematical footing. For each rung <em>m</em> with segment size S<sub>m</sub> and a utility υ<sub>m</sub> = ln(S<sub>m</sub> ÷ S<sub>min</sub>) (quality has diminishing returns), it picks the rung that maximises</p>
+<p class="eq">(V · (υ<sub>m</sub> + γ) − Q) ÷ S<sub>m</sub></p>
+
+<p>where Q is the buffer level in segments and V, γ are tuning constants. With a small buffer the −Q term favours small segments; as Q grows, bigger segments win. It provably comes close to the best achievable utility without predicting bandwidth.</p>
+<p><strong>Hybrid / model-predictive</strong> algorithms combine both signals. MPC (Yin et al., SIGCOMM 2015) predicts throughput for the next few segments and chooses the sequence of rungs that maximises a QoE score (quality − switch penalty − stall penalty). The reference DASH web player <strong>dash.js</strong> runs a throughput rule while the buffer is low and switches to BOLA once it is healthy.</p>
+<p><strong>Where is Media3?</strong> <code>AdaptiveTrackSelection</code> is <strong>throughput-based at its core</strong> (median estimate × 0.7) with <strong>buffer-based guards</strong> (the 10 s and 25 s rules). That makes it a simple hybrid: the estimate decides the ideal rung, and the buffer decides whether to act on it now.</p>
+<h2 id="6-oscillation-and-how-to-prevent-it">6. Oscillation and how to prevent it</h2>
+<p><strong>Oscillation</strong> is a player bouncing between rungs every few segments. It is visible (sharp, soft, sharp) and wasteful. Its causes:</p>
+<ol>
+<li><strong>Noisy estimates.</strong> A one-sample estimate follows every bump of the network.</li>
+<li><strong>No safety margin.</strong> With <code>bandwidthFraction</code> = 1.0, a rung at 95 % of the estimate is chosen, and the next slightly slow segment forces a step down.</li>
+<li><strong>Feedback through the measurement.</strong> Higher rungs mean bigger segments, which measure throughput differently (TCP ramps up better on big transfers) — so the estimate itself depends on the rung.</li>
+<li><strong>Players sharing a bottleneck.</strong> Two phones on one Wi-Fi each see the gap the other leaves during its idle "buffer full" periods, overestimate, and switch up together.</li>
+</ol>
+<p>The cures are the ones you have already met: a robust estimator (median), a safety fraction, and <strong>hysteresis</strong> — different thresholds for going up and going down, plus a minimum buffer before going up.</p>
+<figure id="fig-8-6"><img src="../figures/w08_oscillation.svg" alt="Simulated on the same noisy trace (mean ≈ 4.5 Mbit/s, correlated variation): a naive rule switches 45 times; Media3-like defaults 15; BBA 20. All three avoided stalls here, and the naive rule even got the lowest average bitrate." loading="lazy"><figcaption><b>Figure 8.6</b> — Simulated on the same noisy trace (mean ≈ 4.5 Mbit/s, correlated variation): a naive rule switches 45 times; Media3-like defaults 15; BBA 20. All three avoided stalls here, and the naive rule even got the lowest average bitrate.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Policy (simulated, 300 s)</th>
+<th>Switches</th>
+<th>Mean rung peak</th>
+<th>Stalls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Naive: last sample × 1.0, no hysteresis</td>
+<td>45</td>
+<td>3.61 Mbit/s</td>
+<td>0 s</td>
+</tr>
+<tr>
+<td>Media3-like defaults</td>
+<td>15</td>
+<td>4.27 Mbit/s</td>
+<td>0 s</td>
+</tr>
+<tr>
+<td>Buffer-based (BBA)</td>
+<td>20</td>
+<td>4.32 Mbit/s</td>
+<td>0 s</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Pitfall — tuning for the lab</p>
+<p>On a steady 100 Mbit/s office Wi-Fi every algorithm looks perfect. Always test with a variable, throttled network (section 9) and on real Indian mobile data on the move. The tutorial's pitfall list says exactly this: "Testing only on Wi-Fi".</p>
+</div>
+<h2 id="7-observing-abr-in-media3">7. Observing ABR in Media3</h2>
+<p>You cannot tune what you cannot see. Media3 exposes ABR through <strong><code>AnalyticsListener</code></strong> (added with <code>player.addAnalyticsListener(...)</code>; each callback gets an <code>EventTime</code> whose <code>realtimeMs</code> is <code>SystemClock.elapsedRealtime()</code>). The callbacks that matter this week:</p>
+<table>
+<thead>
+<tr>
+<th>Callback</th>
+<th>When it fires</th>
+<th>What to show</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>onBandwidthEstimate(eventTime, totalLoadTimeMs, totalBytesLoaded, bitrateEstimate)</code></td>
+<td>After a transfer updates the meter</td>
+<td>Estimate, and the latest sample = bytes × 8000 ÷ ms</td>
+</tr>
+<tr>
+<td><code>onLoadCompleted(eventTime, loadEventInfo, mediaLoadData)</code></td>
+<td>Every finished load (playlists, init and media segments)</td>
+<td><strong>Loading</strong> rung: <code>mediaLoadData.trackFormat</code>, <code>loadEventInfo.bytesLoaded</code>, <code>loadDurationMs</code> (filter <code>dataType == C.DATA_TYPE_MEDIA</code>)</td>
+</tr>
+<tr>
+<td><code>onDownstreamFormatChanged(eventTime, mediaLoadData)</code></td>
+<td>The format of media being passed to the renderers changes</td>
+<td>Rung reaching the renderers</td>
+</tr>
+<tr>
+<td><code>onVideoInputFormatChanged(eventTime, format, decoderReuseEvaluation)</code></td>
+<td>The video renderer starts consuming a new format</td>
+<td><strong>Playing</strong> rung (switch visible on screen)</td>
+</tr>
+<tr>
+<td><code>onDroppedVideoFrames(eventTime, droppedFrames, elapsedMs)</code></td>
+<td>In batches: every 50 drops by default, and when the renderer stops</td>
+<td>Dropped-frame trend</td>
+</tr>
+<tr>
+<td><code>onPlaybackStateChanged(eventTime, state)</code></td>
+<td>IDLE / BUFFERING / READY / ENDED</td>
+<td>Stalls = BUFFERING after READY</td>
+</tr>
+</tbody>
+</table>
+<p>Two numbers are better <strong>polled</strong> than listened to (Week 6's repeating <code>Handler</code> trick, every 500 ms):</p>
+<ul>
+<li><code>player.totalBufferedDuration</code> — milliseconds buffered ahead of the playhead (the number every ABR rule above uses).</li>
+<li><code>player.videoDecoderCounters?.droppedBufferCount</code> — the live dropped-frame count (call <code>ensureUpdated()</code> first). <code>onDroppedVideoFrames</code> alone would show nothing until 50 frames have been dropped.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Loading rung vs playing rung</p>
+<p>The rung you download and the rung on screen are separated by the buffer. With 30 s buffered, a down-switch appears in <code>onLoadCompleted</code> immediately and on screen (<code>onVideoInputFormatChanged</code>) about 30 s later. A good overlay shows both, which is why ours has a <em>loading</em> and a <em>playing</em> line.</p>
+</div>
+<p><strong>What <code>EventLogger</code> already gives you.</strong> Week 6's <code>EventLogger</code> prints <code>loading</code>, <code>state</code>, <code>downstreamFormat</code>, <code>videoInputFormat</code>, <code>videoSize</code>, <code>droppedFrames</code> and <code>upstreamDiscarded</code> (the step-4 discard) lines. It does <strong>not</strong> print bandwidth estimates — that is one reason to write your own listener.</p>
+<p><strong><code>DebugTextViewHelper</code>.</strong> Media3 ships a minimal overlay: <code>DebugTextViewHelper(player, textView).start()</code> (stop it with <code>stop()</code>) refreshes a <code>TextView</code> with the player state, the video format and decoder counters. It is a good sanity check, but it shows no estimate, no buffer and no loading rung — Mini-project 2 needs more.</p>
+<h2 id="8-mini-project-2-android-the-debug-overlay">8. Mini-project 2 (Android): the debug overlay</h2>
+<figure id="fig-8-7"><img src="../figures/w08_overlay.svg" alt="What you will build. Each overlay line comes from the API on the right." loading="lazy"><figcaption><b>Figure 8.7</b> — What you will build. Each overlay line comes from the API on the right.</figcaption></figure>
+<p>The overlay is one class that is both an <code>AnalyticsListener</code> (events) and a 500 ms poller (buffer, dropped frames). It also writes a compact, comma-separated log line for every event under the tag <code>ABR</code>, so Exercise D can analyse a whole session.</p>
+<table>
+<thead>
+<tr>
+<th>Log line</th>
+<th>Fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bw,</code></td>
+<td>realtimeMs, loadTimeMs, bytes, estimate (bit/s)</td>
+</tr>
+<tr>
+<td><code>load,</code></td>
+<td>realtimeMs, height, rung bitrate, bytes, loadDurationMs</td>
+</tr>
+<tr>
+<td><code>play,</code></td>
+<td>realtimeMs, height, bitrate</td>
+</tr>
+<tr>
+<td><code>drop,</code></td>
+<td>realtimeMs, droppedFrames, elapsedMs</td>
+</tr>
+<tr>
+<td><code>state,</code></td>
+<td>realtimeMs, IDLE / BUFFERING / READY / ENDED</td>
+</tr>
+</tbody>
+</table>
+<p>The full code is in Exercise B. Design choices worth noticing:</p>
+<ul>
+<li>Several APIs used here (<code>AnalyticsListener</code>'s load and bandwidth callbacks, <code>videoFormat</code>, <code>videoDecoderCounters</code>, <code>DefaultBandwidthMeter</code>, <code>AdaptiveTrackSelection</code>) are marked <code>@UnstableApi</code> in Media3, so the class carries <code>@OptIn(UnstableApi::class)</code>. "Unstable" means the API may change between releases, not that it is buggy.</li>
+<li>The overlay only <strong>reads</strong> the player. It must never block the main thread: no file I/O in callbacks, only <code>Log.d</code> and field updates.</li>
+<li>The <code>TextView</code> sits on top of the <code>PlayerView</code> in a <code>FrameLayout</code>, with a semi-transparent background and a monospace font so numbers do not jump around.</li>
+</ul>
+<h2 id="9-throttling-the-network-on-mobile">9. Throttling the network on mobile</h2>
+<p>To see ABR work you need a network you control. Choose by setup:</p>
+<table>
+<thead>
+<tr>
+<th>Setup</th>
+<th>Tool</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Emulator</strong></td>
+<td>Emulator console</td>
+<td><code>adb emu network speed 1500</code> (kbit/s, up and down), <code>adb emu network delay 100</code>, back to normal with <code>adb emu network speed full</code>. Or start with <code>emulator -netspeed …</code>. Play from <code>http://10.0.2.2:8000/…</code> (the emulator's alias for your laptop).</td>
+</tr>
+<tr>
+<td><strong>Real phone over USB</strong></td>
+<td>Throttling HTTP server (Exercise C)</td>
+<td><code>adb reverse tcp:8000 tcp:8000</code>, then play <code>http://127.0.0.1:8000/…</code>; the server enforces a rate schedule.</td>
+</tr>
+<tr>
+<td><strong>Real phone on the same Wi-Fi</strong></td>
+<td>Linux <code>tc</code> on the laptop</td>
+<td><code>sudo tc qdisc add dev &lt;wifi-if&gt; root tbf rate 2mbit burst 32kbit latency 400ms</code>; remove with <code>sudo tc qdisc del dev &lt;wifi-if&gt; root</code>. It limits <em>everything</em> the laptop sends on that interface.</td>
+</tr>
+<tr>
+<td><strong>Any device through a proxy</strong></td>
+<td>Charles Proxy</td>
+<td>Proxy → Throttle Settings: set bandwidth and latency, optionally only for your test host.</td>
+</tr>
+<tr>
+<td><strong>Seeing the requests</strong></td>
+<td>Android Studio <strong>Network Inspector</strong> (App Inspection)</td>
+<td>Shows each request's size and timing for apps using <code>HttpURLConnection</code> or OkHttp — Media3's default <code>DefaultHttpDataSource</code> uses <code>HttpURLConnection</code>.</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Pitfall — adb reverse bypasses emulator throttling</p>
+<p><code>adb reverse</code> carries traffic through the adb connection, not the emulated cellular network, so <code>network speed</code> has no effect on it. On the emulator, use <code>10.0.2.2</code>. In every case, check that throttling really works by watching download times in your server log before you trust what the player does.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Mobile note — real networks are not a step function</p>
+<p>A throttle gives you clean steps, which is perfect for learning. Real 4G/5G in a moving auto-rickshaw changes every second, has latency spikes during handovers and sometimes loses packets. After the lab, repeat Exercise C on mobile data while walking or travelling, and compare the switch count.</p>
+</div>
+<h2 id="10-hands-on-exercises">10. Hands-on exercises</h2>
+<h3 id="exercise-a-a-4-rung-ladder-and-its-thresholds">Exercise A — A 4-rung ladder and its thresholds</h3>
+<p>Goal: a ladder with a low rung that a throttled phone can actually sustain, and a prediction table to test later.</p>
+<ol>
+<li>
+<p>Take last week's phone clip (<code>input.mp4</code>, 2 s GOP worked out from its frame rate) and add a 360p rung to Exercise 2.13 (here for 24 fps; use <code>-g 60</code> for 30 fps):</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/abr/ladder<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>~/abr/ladder
+ffmpeg<span class="w"> </span>-i<span class="w"> </span>../input.mp4<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-filter_complex<span class="w"> </span><span class="s2">"[0:v]split=4[v1][v2][v3][v4];[v1]scale=1920:1080[a];[v2]scale=1280:720[b];[v3]scale=854:480[c];[v4]scale=640:360[d]"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-map<span class="w"> </span><span class="s2">"[a]"</span><span class="w"> </span>-c:v:0<span class="w"> </span>libx264<span class="w"> </span>-b:v:0<span class="w"> </span>5000k<span class="w"> </span>-maxrate:v:0<span class="w"> </span>5350k<span class="w"> </span>-bufsize:v:0<span class="w"> </span>7500k<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-map<span class="w"> </span><span class="s2">"[b]"</span><span class="w"> </span>-c:v:1<span class="w"> </span>libx264<span class="w"> </span>-b:v:1<span class="w"> </span>2800k<span class="w"> </span>-maxrate:v:1<span class="w"> </span>2996k<span class="w"> </span>-bufsize:v:1<span class="w"> </span>4200k<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-map<span class="w"> </span><span class="s2">"[c]"</span><span class="w"> </span>-c:v:2<span class="w"> </span>libx264<span class="w"> </span>-b:v:2<span class="w"> </span>1400k<span class="w"> </span>-maxrate:v:2<span class="w"> </span>1498k<span class="w"> </span>-bufsize:v:2<span class="w"> </span>2100k<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-map<span class="w"> </span><span class="s2">"[d]"</span><span class="w"> </span>-c:v:3<span class="w"> </span>libx264<span class="w"> </span>-b:v:3<span class="w"> </span>700k<span class="w">  </span>-maxrate:v:3<span class="w"> </span>749k<span class="w">  </span>-bufsize:v:3<span class="w"> </span>1050k<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-map<span class="w"> </span><span class="m">0</span>:a:0<span class="w"> </span>-map<span class="w"> </span><span class="m">0</span>:a:0<span class="w"> </span>-map<span class="w"> </span><span class="m">0</span>:a:0<span class="w"> </span>-map<span class="w"> </span><span class="m">0</span>:a:0<span class="w"> </span>-c:a<span class="w"> </span>aac<span class="w"> </span>-b:a<span class="w"> </span>128k<span class="w"> </span>-ac<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-g<span class="w"> </span><span class="m">48</span><span class="w"> </span>-keyint_min<span class="w"> </span><span class="m">48</span><span class="w"> </span>-sc_threshold<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-f<span class="w"> </span>hls<span class="w"> </span>-hls_time<span class="w"> </span><span class="m">4</span><span class="w"> </span>-hls_playlist_type<span class="w"> </span>vod<span class="w"> </span>-hls_flags<span class="w"> </span>independent_segments<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-master_pl_name<span class="w"> </span>master.m3u8<span class="w"> </span>-var_stream_map<span class="w"> </span><span class="s2">"v:0,a:0 v:1,a:1 v:2,a:2 v:3,a:3"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-hls_segment_filename<span class="w"> </span><span class="s2">"stream_%v/seg_%03d.ts"</span><span class="w"> </span><span class="s2">"stream_%v/index.m3u8"</span>
+grep<span class="w"> </span>-o<span class="w"> </span><span class="s1">'BANDWIDTH=[0-9]*,AVERAGE-BANDWIDTH=[0-9]*,RESOLUTION=[0-9x]*'</span><span class="w"> </span>master.m3u8
+</code></pre></div>
+<p>On the synthetic clip this gave <code>BANDWIDTH</code> 5 514 416 / 3 134 336 / 1 633 344 / 900 144 (measured). Portrait clip? Use <code>scale=-2:1080</code> style sizes as last week.</p>
+</li>
+<li>
+<p>Fill in a prediction table in your notebook: for each rung, <code>BANDWIDTH</code> ÷ 0.7 (the estimate needed), and the average segment size (<code>du -b stream_N/</code> ÷ number of segments).</p>
+</li>
+<li>Predict: the start rung on your home Wi-Fi (initial estimate 3.2 Mbit/s) and on 4G (1.2 Mbit/s); the rung the player should settle on at 2 Mbit/s and at 6 Mbit/s; and how long 1080p survives a drop to 2.5 Mbit/s from a 50 s buffer (section 4 method, with your segment sizes).</li>
+</ol>
+<h3 id="exercise-b-mini-project-2-the-debug-overlay-kotlin">Exercise B — Mini-project 2: the debug overlay (Kotlin)</h3>
+<p>Start from Week 6's app (Media3 1.11.1, <code>media3-exoplayer</code>, <code>media3-exoplayer-hls</code>, <code>media3-ui</code>).</p>
+<ol>
+<li>Layout: wrap the <code>PlayerView</code> in a <code>FrameLayout</code> and add a <code>TextView</code> with id <code>abr_overlay</code> on top (<code>layout_gravity="top|start"</code>, <code>background="#99000000"</code>, <code>textColor="#A7F3D0"</code>, <code>fontFamily="monospace"</code>, <code>textSize="11sp"</code>, <code>padding="6dp"</code>).</li>
+<li>
+<p>Add the overlay class:</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">UnstableApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<span class="kd">class</span><span class="w"> </span><span class="nc">AbrOverlay</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">player</span><span class="p">:</span><span class="w"> </span><span class="n">ExoPlayer</span><span class="p">,</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">view</span><span class="p">:</span><span class="w"> </span><span class="n">TextView</span><span class="p">)</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AnalyticsListener</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">handler</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Handler</span><span class="p">(</span><span class="n">Looper</span><span class="p">.</span><span class="na">getMainLooper</span><span class="p">())</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">estimate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0L</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">lastSample</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0L</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">loading</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"–"</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">formatChanges</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">tick</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">object</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="nc">Runnable</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">run</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">render</span><span class="p">();</span><span class="w"> </span><span class="n">handler</span><span class="p">.</span><span class="na">postDelayed</span><span class="p">(</span><span class="k">this</span><span class="p">,</span><span class="w"> </span><span class="m">500</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">start</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="na">addAnalyticsListener</span><span class="p">(</span><span class="k">this</span><span class="p">);</span><span class="w"> </span><span class="n">handler</span><span class="p">.</span><span class="na">post</span><span class="p">(</span><span class="n">tick</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">stop</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">handler</span><span class="p">.</span><span class="na">removeCallbacks</span><span class="p">(</span><span class="n">tick</span><span class="p">);</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="na">removeAnalyticsListener</span><span class="p">(</span><span class="k">this</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onBandwidthEstimate</span><span class="p">(</span><span class="n">eventTime</span><span class="p">:</span><span class="w"> </span><span class="n">AnalyticsListener</span><span class="p">.</span><span class="na">EventTime</span><span class="p">,</span><span class="w"> </span><span class="n">totalLoadTimeMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span>
+<span class="w">                                     </span><span class="n">totalBytesLoaded</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">,</span><span class="w"> </span><span class="n">bitrateEstimate</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">estimate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">bitrateEstimate</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">totalLoadTimeMs</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="n">lastSample</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">totalBytesLoaded</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">8</span><span class="n">_000</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">totalLoadTimeMs</span>
+<span class="w">        </span><span class="n">Log</span><span class="p">.</span><span class="na">d</span><span class="p">(</span><span class="n">TAG</span><span class="p">,</span><span class="w"> </span><span class="s">"bw,</span><span class="si">${</span><span class="n">eventTime</span><span class="p">.</span><span class="na">realtimeMs</span><span class="si">}</span><span class="s">,</span><span class="si">$</span><span class="n">totalLoadTimeMs</span><span class="s">,</span><span class="si">$</span><span class="n">totalBytesLoaded</span><span class="s">,</span><span class="si">$</span><span class="n">bitrateEstimate</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onLoadCompleted</span><span class="p">(</span><span class="n">eventTime</span><span class="p">:</span><span class="w"> </span><span class="n">AnalyticsListener</span><span class="p">.</span><span class="na">EventTime</span><span class="p">,</span><span class="w"> </span><span class="n">loadEventInfo</span><span class="p">:</span><span class="w"> </span><span class="n">LoadEventInfo</span><span class="p">,</span>
+<span class="w">                                 </span><span class="n">mediaLoadData</span><span class="p">:</span><span class="w"> </span><span class="n">MediaLoadData</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mediaLoadData</span><span class="p">.</span><span class="na">trackFormat</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="k">return</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">mediaLoadData</span><span class="p">.</span><span class="na">dataType</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">C</span><span class="p">.</span><span class="na">DATA_TYPE_MEDIA</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">f</span><span class="p">.</span><span class="na">height</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">Format</span><span class="p">.</span><span class="na">NO_VALUE</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="w">        </span><span class="n">loading</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"</span><span class="si">${</span><span class="n">f</span><span class="p">.</span><span class="na">height</span><span class="si">}</span><span class="s">p (</span><span class="si">${</span><span class="n">loadEventInfo</span><span class="p">.</span><span class="na">bytesLoaded</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000</span><span class="si">}</span><span class="s"> kB in </span><span class="si">${</span><span class="n">loadEventInfo</span><span class="p">.</span><span class="na">loadDurationMs</span><span class="si">}</span><span class="s"> ms)"</span>
+<span class="w">        </span><span class="n">Log</span><span class="p">.</span><span class="na">d</span><span class="p">(</span><span class="n">TAG</span><span class="p">,</span><span class="w"> </span><span class="s">"load,</span><span class="si">${</span><span class="n">eventTime</span><span class="p">.</span><span class="na">realtimeMs</span><span class="si">}</span><span class="s">,</span><span class="si">${</span><span class="n">f</span><span class="p">.</span><span class="na">height</span><span class="si">}</span><span class="s">,</span><span class="si">${</span><span class="n">f</span><span class="p">.</span><span class="na">bitrate</span><span class="si">}</span><span class="s">,"</span><span class="w"> </span><span class="o">+</span>
+<span class="w">                   </span><span class="s">"</span><span class="si">${</span><span class="n">loadEventInfo</span><span class="p">.</span><span class="na">bytesLoaded</span><span class="si">}</span><span class="s">,</span><span class="si">${</span><span class="n">loadEventInfo</span><span class="p">.</span><span class="na">loadDurationMs</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onVideoInputFormatChanged</span><span class="p">(</span><span class="n">eventTime</span><span class="p">:</span><span class="w"> </span><span class="n">AnalyticsListener</span><span class="p">.</span><span class="na">EventTime</span><span class="p">,</span><span class="w"> </span><span class="n">format</span><span class="p">:</span><span class="w"> </span><span class="n">Format</span><span class="p">,</span>
+<span class="w">                                           </span><span class="n">decoderReuseEvaluation</span><span class="p">:</span><span class="w"> </span><span class="n">DecoderReuseEvaluation?</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">formatChanges</span><span class="o">++</span>
+<span class="w">        </span><span class="n">Log</span><span class="p">.</span><span class="na">d</span><span class="p">(</span><span class="n">TAG</span><span class="p">,</span><span class="w"> </span><span class="s">"play,</span><span class="si">${</span><span class="n">eventTime</span><span class="p">.</span><span class="na">realtimeMs</span><span class="si">}</span><span class="s">,</span><span class="si">${</span><span class="n">format</span><span class="p">.</span><span class="na">height</span><span class="si">}</span><span class="s">,</span><span class="si">${</span><span class="n">format</span><span class="p">.</span><span class="na">bitrate</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onDroppedVideoFrames</span><span class="p">(</span><span class="n">eventTime</span><span class="p">:</span><span class="w"> </span><span class="n">AnalyticsListener</span><span class="p">.</span><span class="na">EventTime</span><span class="p">,</span><span class="w"> </span><span class="n">droppedFrames</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span><span class="w"> </span><span class="n">elapsedMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">Log</span><span class="p">.</span><span class="na">d</span><span class="p">(</span><span class="n">TAG</span><span class="p">,</span><span class="w"> </span><span class="s">"drop,</span><span class="si">${</span><span class="n">eventTime</span><span class="p">.</span><span class="na">realtimeMs</span><span class="si">}</span><span class="s">,</span><span class="si">$</span><span class="n">droppedFrames</span><span class="s">,</span><span class="si">$</span><span class="n">elapsedMs</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onPlaybackStateChanged</span><span class="p">(</span><span class="n">eventTime</span><span class="p">:</span><span class="w"> </span><span class="n">AnalyticsListener</span><span class="p">.</span><span class="na">EventTime</span><span class="p">,</span><span class="w"> </span><span class="n">state</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">Log</span><span class="p">.</span><span class="na">d</span><span class="p">(</span><span class="n">TAG</span><span class="p">,</span><span class="w"> </span><span class="s">"state,</span><span class="si">${</span><span class="n">eventTime</span><span class="p">.</span><span class="na">realtimeMs</span><span class="si">}</span><span class="s">,</span><span class="si">${</span><span class="n">stateName</span><span class="p">(</span><span class="n">state</span><span class="p">)</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">stateName</span><span class="p">(</span><span class="n">state</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">when</span><span class="w"> </span><span class="p">(</span><span class="n">state</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">Player</span><span class="p">.</span><span class="na">STATE_BUFFERING</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"BUFFERING"</span><span class="p">;</span><span class="w"> </span><span class="n">Player</span><span class="p">.</span><span class="na">STATE_READY</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"READY"</span>
+<span class="w">        </span><span class="n">Player</span><span class="p">.</span><span class="na">STATE_ENDED</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"ENDED"</span><span class="p">;</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"IDLE"</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">mbps</span><span class="p">(</span><span class="n">bps</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"%.2f"</span><span class="p">.</span><span class="na">format</span><span class="p">(</span><span class="n">bps</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1</span><span class="n">e6</span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">render</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="na">videoFormat</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">counters</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="na">videoDecoderCounters</span>
+<span class="w">        </span><span class="n">counters</span><span class="o">?.</span><span class="na">ensureUpdated</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">playing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="s">"–"</span><span class="w"> </span><span class="k">else</span>
+<span class="w">            </span><span class="s">"</span><span class="si">${</span><span class="n">f</span><span class="p">.</span><span class="na">height</span><span class="si">}</span><span class="s">p </span><span class="si">${</span><span class="n">f</span><span class="p">.</span><span class="na">width</span><span class="si">}</span><span class="s">×</span><span class="si">${</span><span class="n">f</span><span class="p">.</span><span class="na">height</span><span class="si">}</span><span class="s"> </span><span class="si">${</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">f</span><span class="p">.</span><span class="na">bitrate</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="n">mbps</span><span class="p">(</span><span class="n">f</span><span class="p">.</span><span class="na">bitrate</span><span class="p">.</span><span class="na">toLong</span><span class="p">())</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">"</span><span class="w"> </span><span class="n">Mbit</span><span class="o">/</span><span class="n">s</span><span class="s">"</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s">""</span><span class="si">}</span><span class="s"> </span><span class="si">${</span><span class="n">f</span><span class="p">.</span><span class="na">codecs</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="s">""</span><span class="si">}</span><span class="s">"</span>
+<span class="w">        </span><span class="n">view</span><span class="p">.</span><span class="na">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buildString</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">appendLine</span><span class="p">(</span><span class="s">"playing  </span><span class="si">$</span><span class="n">playing</span><span class="s">"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">appendLine</span><span class="p">(</span><span class="s">"loading  </span><span class="si">$</span><span class="n">loading</span><span class="s">"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">appendLine</span><span class="p">(</span><span class="s">"estimate </span><span class="si">${</span><span class="n">mbps</span><span class="p">(</span><span class="n">estimate</span><span class="p">)</span><span class="si">}</span><span class="s"> Mbit/s   sample </span><span class="si">${</span><span class="n">mbps</span><span class="p">(</span><span class="n">lastSample</span><span class="p">)</span><span class="si">}</span><span class="s"> Mbit/s"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">appendLine</span><span class="p">(</span><span class="s">"buffer   </span><span class="si">${</span><span class="s">"</span><span class="o">%</span><span class="p">.</span><span class="m">1f</span><span class="s">"</span><span class="p">.</span><span class="na">format</span><span class="p">(</span><span class="n">player</span><span class="p">.</span><span class="na">totalBufferedDuration</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000.0</span><span class="p">)</span><span class="si">}</span><span class="s"> s   state </span><span class="si">${</span><span class="n">stateName</span><span class="p">(</span><span class="n">player</span><span class="p">.</span><span class="na">playbackState</span><span class="p">)</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">append</span><span class="p">(</span><span class="s">"dropped  </span><span class="si">${</span><span class="n">counters</span><span class="o">?.</span><span class="na">droppedBufferCount</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="m">0</span><span class="si">}</span><span class="s">   switches </span><span class="si">${</span><span class="n">maxOf</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">formatChanges</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">companion</span><span class="w"> </span><span class="kd">object</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="kd">const</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">TAG</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ABR"</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Imports: <code>android.os.Handler</code>, <code>android.os.Looper</code>, <code>android.util.Log</code>, <code>android.widget.TextView</code>, <code>androidx.annotation.OptIn</code>, <code>androidx.media3.common.C</code>, <code>androidx.media3.common.Format</code>, <code>androidx.media3.common.Player</code>, <code>androidx.media3.common.util.UnstableApi</code>, <code>androidx.media3.exoplayer.DecoderReuseEvaluation</code>, <code>androidx.media3.exoplayer.ExoPlayer</code>, <code>androidx.media3.exoplayer.analytics.AnalyticsListener</code>, <code>androidx.media3.exoplayer.source.LoadEventInfo</code>, <code>androidx.media3.exoplayer.source.MediaLoadData</code>.</p>
+</li>
+<li>
+<p>In <code>MainActivity</code>, add <code>private var overlay: AbrOverlay? = null</code> next to <code>player</code>. Build the player with every ABR component made explicit (these are the 1.11.1 defaults, so behaviour does not change yet), and start the overlay:</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">UnstableApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onStart</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="na">onStart</span><span class="p">()</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">trackSelector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DefaultTrackSelector</span><span class="p">(</span><span class="k">this</span><span class="p">,</span><span class="w"> </span><span class="n">AdaptiveTrackSelection</span><span class="p">.</span><span class="na">Factory</span><span class="p">(</span>
+<span class="w">        </span><span class="cm">/* minDurationForQualityIncreaseMs = */</span><span class="w"> </span><span class="m">10</span><span class="n">_000</span><span class="p">,</span>
+<span class="w">        </span><span class="cm">/* maxDurationForQualityDecreaseMs = */</span><span class="w"> </span><span class="m">25</span><span class="n">_000</span><span class="p">,</span>
+<span class="w">        </span><span class="cm">/* minDurationToRetainAfterDiscardMs = */</span><span class="w"> </span><span class="m">25</span><span class="n">_000</span><span class="p">,</span>
+<span class="w">        </span><span class="cm">/* bandwidthFraction = */</span><span class="w"> </span><span class="m">0.7f</span><span class="p">))</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">loadControl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DefaultLoadControl</span><span class="p">.</span><span class="na">Builder</span><span class="p">()</span>
+<span class="w">        </span><span class="p">.</span><span class="na">setBufferDurationsMs</span><span class="p">(</span><span class="cm">/* minBufferMs = */</span><span class="w"> </span><span class="m">50</span><span class="n">_000</span><span class="p">,</span><span class="w"> </span><span class="cm">/* maxBufferMs = */</span><span class="w"> </span><span class="m">50</span><span class="n">_000</span><span class="p">,</span>
+<span class="w">            </span><span class="cm">/* bufferForPlaybackMs = */</span><span class="w"> </span><span class="m">1</span><span class="n">_000</span><span class="p">,</span><span class="w"> </span><span class="cm">/* bufferForPlaybackAfterRebufferMs = */</span><span class="w"> </span><span class="m">2</span><span class="n">_000</span><span class="p">)</span>
+<span class="w">        </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+<span class="w">    </span><span class="n">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ExoPlayer</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="k">this</span><span class="p">)</span>
+<span class="w">        </span><span class="p">.</span><span class="na">setTrackSelector</span><span class="p">(</span><span class="n">trackSelector</span><span class="p">)</span>
+<span class="w">        </span><span class="p">.</span><span class="na">setLoadControl</span><span class="p">(</span><span class="n">loadControl</span><span class="p">)</span>
+<span class="w">        </span><span class="p">.</span><span class="na">setBandwidthMeter</span><span class="p">(</span><span class="n">DefaultBandwidthMeter</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="k">this</span><span class="p">).</span><span class="na">build</span><span class="p">())</span>
+<span class="w">        </span><span class="p">.</span><span class="na">build</span><span class="p">().</span><span class="na">also</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">exo</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">playerView</span><span class="p">.</span><span class="na">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">exo</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">addAnalyticsListener</span><span class="p">(</span><span class="n">EventLogger</span><span class="p">())</span>
+<span class="w">            </span><span class="n">overlay</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AbrOverlay</span><span class="p">(</span><span class="n">exo</span><span class="p">,</span><span class="w"> </span><span class="n">findViewById</span><span class="p">(</span><span class="n">R</span><span class="p">.</span><span class="na">id</span><span class="p">.</span><span class="na">abr_overlay</span><span class="p">)).</span><span class="na">also</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">start</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">setMediaItem</span><span class="p">(</span><span class="n">MediaItem</span><span class="p">.</span><span class="na">fromUri</span><span class="p">(</span><span class="s">"http://127.0.0.1:8000/master.m3u8"</span><span class="p">))</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">prepare</span><span class="p">()</span>
+<span class="w">            </span><span class="n">exo</span><span class="p">.</span><span class="na">playWhenReady</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onStop</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">super</span><span class="p">.</span><span class="na">onStop</span><span class="p">()</span>
+<span class="w">    </span><span class="n">overlay</span><span class="o">?.</span><span class="na">stop</span><span class="p">();</span><span class="w"> </span><span class="n">overlay</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="n">playerView</span><span class="p">.</span><span class="na">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="n">player</span><span class="o">?.</span><span class="na">release</span><span class="p">();</span><span class="w"> </span><span class="n">player</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Extra imports: <code>androidx.media3.exoplayer.DefaultLoadControl</code>, <code>androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection</code>, <code>androidx.media3.exoplayer.trackselection.DefaultTrackSelector</code>, <code>androidx.media3.exoplayer.upstream.DefaultBandwidthMeter</code>, <code>androidx.media3.exoplayer.util.EventLogger</code>.
+(<code>DefaultBandwidthMeter.Builder(this).build()</code> makes a fresh meter per player, so every test starts from the initial estimate instead of what the shared singleton learned in your previous run.)</p>
+</li>
+<li>
+<p>First run without throttling: <code>python3 -m http.server 8000</code> in <code>~/abr/ladder</code>, <code>adb reverse tcp:8000 tcp:8000</code>, and keep last week's debug-only network security config for <code>127.0.0.1</code> (add <code>10.0.2.2</code> for the emulator). Check the overlay against <code>adb logcat -s ABR EventLogger</code>. Which rung did it start on? Did it match your Exercise A prediction?</p>
+</li>
+</ol>
+<h3 id="exercise-c-throttle-and-watch-the-switches">Exercise C — Throttle and watch the switches</h3>
+<p>This server limits its own sending rate following a schedule — it works for a real phone over <code>adb reverse</code> and for the emulator, and its log shows each request at its current rate. Save it as <code>~/abr/throttle_server.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Serve the current folder over HTTP with a bandwidth limit that follows a schedule.</span>
+<span class="sd">   python3 throttle_server.py 8000 "0:8000,60:1500,120:4000"   (seconds:kbit/s, repeats)"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">http.server</span><span class="o">,</span><span class="w"> </span><span class="nn">socketserver</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">time</span>
+
+<span class="n">PORT</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="mi">8000</span>
+<span class="n">PLAN</span> <span class="o">=</span> <span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">float</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)))</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">2</span> <span class="k">else</span> <span class="s2">"0:8000"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)]</span>
+<span class="n">CYCLE</span> <span class="o">=</span> <span class="n">PLAN</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="mi">60</span>          <span class="c1"># the last step lasts 60 s, then the plan repeats</span>
+<span class="n">T0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">rate_bps</span><span class="p">():</span>
+    <span class="n">t</span> <span class="o">=</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">-</span> <span class="n">T0</span><span class="p">)</span> <span class="o">%</span> <span class="n">CYCLE</span>
+    <span class="k">return</span> <span class="mi">1000</span> <span class="o">*</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">PLAN</span> <span class="k">if</span> <span class="n">s</span> <span class="o">&lt;=</span> <span class="n">t</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Handler</span><span class="p">(</span><span class="n">http</span><span class="o">.</span><span class="n">server</span><span class="o">.</span><span class="n">SimpleHTTPRequestHandler</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">copyfile</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">src</span><span class="p">,</span> <span class="n">dst</span><span class="p">):</span>              <span class="c1"># send in 16 KiB chunks, sleeping to hold the rate</span>
+        <span class="k">while</span> <span class="n">chunk</span> <span class="o">:=</span> <span class="n">src</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">16384</span><span class="p">):</span>
+            <span class="n">dst</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+            <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span> <span class="o">*</span> <span class="mi">8</span> <span class="o">/</span> <span class="n">rate_bps</span><span class="p">())</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">log_message</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">fmt</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">):</span>
+        <span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="s2">"</span><span class="si">%6.1f</span><span class="s2"> s  </span><span class="si">%5.0f</span><span class="s2"> kbit/s  </span><span class="si">%s</span><span class="se">\n</span><span class="s2">"</span> <span class="o">%</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">-</span> <span class="n">T0</span><span class="p">,</span> <span class="n">rate_bps</span><span class="p">()</span> <span class="o">/</span> <span class="mi">1000</span><span class="p">,</span> <span class="n">fmt</span> <span class="o">%</span> <span class="n">args</span><span class="p">))</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Server</span><span class="p">(</span><span class="n">socketserver</span><span class="o">.</span><span class="n">ThreadingMixIn</span><span class="p">,</span> <span class="n">http</span><span class="o">.</span><span class="n">server</span><span class="o">.</span><span class="n">HTTPServer</span><span class="p">):</span>
+    <span class="n">daemon_threads</span> <span class="o">=</span> <span class="kc">True</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"serving on :</span><span class="si">{</span><span class="n">PORT</span><span class="si">}</span><span class="s2">, plan </span><span class="si">{</span><span class="n">PLAN</span><span class="si">}</span><span class="s2"> (repeats every </span><span class="si">{</span><span class="n">CYCLE</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> s)"</span><span class="p">)</span>
+<span class="n">Server</span><span class="p">((</span><span class="s2">""</span><span class="p">,</span> <span class="n">PORT</span><span class="p">),</span> <span class="n">Handler</span><span class="p">)</span><span class="o">.</span><span class="n">serve_forever</span><span class="p">()</span>
+</code></pre></div>
+<ol>
+<li>
+<p>Check it on the laptop first (measured on 23 Nov 2026: a 480p segment of 802 196 B took 0.80 s at the 8 Mbit/s step, a 360p segment of 450 072 B took 2.37 s at 1.5 Mbit/s — within 2 % of the arithmetic):</p>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>~/abr/ladder<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>python3<span class="w"> </span>../throttle_server.py<span class="w"> </span><span class="m">8000</span><span class="w"> </span><span class="s2">"0:8000,60:1500,120:4000"</span>
+curl<span class="w"> </span>-s<span class="w"> </span>-o<span class="w"> </span>/dev/null<span class="w"> </span>-w<span class="w"> </span><span class="s2">"%{size_download} B in %{time_total} s\n"</span><span class="w"> </span>http://127.0.0.1:8000/stream_2/seg_001.ts
+</code></pre></div>
+</li>
+<li>
+<p>Restart the server (so the plan starts at 0) and immediately start playback on the phone. Record the screen (<code>adb shell screenrecord /sdcard/abr.mp4</code>, Ctrl-C to stop, then <code>adb pull</code>) and the log: <code>adb logcat -c &amp;&amp; adb logcat -v epoch -s ABR &gt; abr.log</code>.</p>
+</li>
+<li>Watch for: the start rung; the up-switch only after the buffer passes 10 s; at 60 s the <em>loading</em> rung dropping only when the buffer falls under 25 s, the <em>playing</em> rung changing even later; at 120 s the climb to the rung that 4 Mbit/s supports (4 × 0.7 = 2.8 Mbit/s → 480p, so look carefully: would 720p ever be chosen?).</li>
+<li>Emulator variant: run the plain <code>python3 -m http.server 8000</code>, play <code>http://10.0.2.2:8000/master.m3u8</code>, and change the speed by hand: <code>adb emu network speed 8000</code>, then <code>adb emu network speed 1500</code> after a minute, then <code>adb emu network speed full</code>.</li>
+</ol>
+<h3 id="exercise-d-analyse-the-log-then-change-one-parameter">Exercise D — Analyse the log, then change one parameter</h3>
+<p>Save as <code>~/abr/abr_report.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Summarise an ABR overlay log:  adb logcat -v epoch -s ABR &gt; abr.log ; python3 abr_report.py abr.log"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+
+<span class="n">ev</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">open</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">):</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"ABR\s*:\s*(\w+),(.*)$"</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">m</span><span class="p">:</span>
+        <span class="n">ev</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)))</span>
+
+<span class="n">loads</span> <span class="o">=</span> <span class="p">[(</span><span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">3</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">4</span><span class="p">]))</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"load"</span><span class="p">]</span>  <span class="c1"># t, height, bitrate, bytes, ms</span>
+<span class="n">plays</span> <span class="o">=</span> <span class="p">[(</span><span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">2</span><span class="p">]))</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"play"</span><span class="p">]</span>                         <span class="c1"># t, height, bitrate</span>
+<span class="n">ests</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">3</span><span class="p">])</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"bw"</span><span class="p">]</span>
+<span class="n">drops</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"drop"</span><span class="p">)</span>
+<span class="n">states</span> <span class="o">=</span> <span class="p">[(</span><span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"state"</span><span class="p">]</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"segments loaded : </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">loads</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">l</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">loads</span><span class="p">},</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">seg</span> <span class="o">=</span> <span class="p">[</span><span class="n">l</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">loads</span> <span class="k">if</span> <span class="n">l</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="n">h</span><span class="p">]</span>
+    <span class="n">tput</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">l</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">*</span> <span class="mi">8</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">seg</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">sum</span><span class="p">(</span><span class="n">l</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">seg</span><span class="p">))</span> <span class="o">/</span> <span class="mi">1000</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">h</span><span class="si">:</span><span class="s2">&gt;5</span><span class="si">}</span><span class="s2">p : </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">seg</span><span class="p">)</span><span class="si">:</span><span class="s2">3d</span><span class="si">}</span><span class="s2"> segments, mean download throughput </span><span class="si">{</span><span class="n">tput</span><span class="si">:</span><span class="s2">6.2f</span><span class="si">}</span><span class="s2"> Mbit/s"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rendition switches on screen : </span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">plays</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">time_at</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+<span class="n">end</span> <span class="o">=</span> <span class="nb">max</span><span class="p">([</span><span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+<span class="k">for</span> <span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">_</span><span class="p">),</span> <span class="n">nxt</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">plays</span><span class="p">,</span> <span class="n">plays</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">+</span> <span class="p">[(</span><span class="n">end</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)]):</span>
+    <span class="n">time_at</span><span class="p">[</span><span class="n">h</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span><span class="n">nxt</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">t</span><span class="p">)</span> <span class="o">/</span> <span class="mi">1000</span>
+<span class="k">for</span> <span class="n">h</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">time_at</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">h</span><span class="si">:</span><span class="s2">&gt;5</span><span class="si">}</span><span class="s2">p on screen for </span><span class="si">{</span><span class="n">s</span><span class="si">:</span><span class="s2">6.1f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">ests</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"bandwidth estimate : min </span><span class="si">{</span><span class="nb">min</span><span class="p">(</span><span class="n">ests</span><span class="p">)</span><span class="o">/</span><span class="mf">1e6</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, median </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ests</span><span class="p">)[</span><span class="nb">len</span><span class="p">(</span><span class="n">ests</span><span class="p">)</span><span class="o">//</span><span class="mi">2</span><span class="p">]</span><span class="o">/</span><span class="mf">1e6</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, max </span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">ests</span><span class="p">)</span><span class="o">/</span><span class="mf">1e6</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> Mbit/s"</span><span class="p">)</span>
+<span class="n">stalls</span><span class="p">,</span> <span class="n">stall_s</span><span class="p">,</span> <span class="n">t_buf</span><span class="p">,</span> <span class="n">seen_ready</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">False</span>
+<span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">states</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">s</span> <span class="o">==</span> <span class="s2">"READY"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">t_buf</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">seen_ready</span><span class="p">:</span>
+            <span class="n">stalls</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">;</span> <span class="n">stall_s</span> <span class="o">+=</span> <span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="n">t_buf</span><span class="p">)</span> <span class="o">/</span> <span class="mi">1000</span>
+        <span class="n">seen_ready</span><span class="p">,</span> <span class="n">t_buf</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">None</span>
+    <span class="k">elif</span> <span class="n">s</span> <span class="o">==</span> <span class="s2">"BUFFERING"</span><span class="p">:</span>
+        <span class="n">t_buf</span> <span class="o">=</span> <span class="n">t</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rebuffers after start : </span><span class="si">{</span><span class="n">stalls</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">stall_s</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s)   dropped frames reported : </span><span class="si">{</span><span class="n">drops</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+<ol>
+<li>Run <code>python3 abr_report.py abr.log</code>. Compare: switches, time on each rung, the estimate range, stalls, dropped frames. Do the per-rung download throughputs match the plan's steps?</li>
+<li>Find the time between the first 480p <code>load</code> line and the first 480p <code>play</code> line after the drop. Compare it with the buffer level the overlay showed at that moment (section 7).</li>
+<li>
+<p>Change <strong>one</strong> parameter, re-run the same plan, and compare reports:</p>
+<ul>
+<li><code>bandwidthFraction = 0.9f</code> (more aggressive), or</li>
+<li><code>minDurationForQualityIncreaseMs = 3_000</code> (more eager to go up), or</li>
+<li><code>maxBufferMs = minBufferMs = 15_000</code> (a short-form-video style buffer).
+Write one paragraph per run: what changed in switches, average quality and stalls, and why.</li>
+</ul>
+</li>
+</ol>
+<h3 id="exercise-e-stretch-start-up-rung-and-debugtextviewhelper">Exercise E — (Stretch) Start-up rung and DebugTextViewHelper</h3>
+<ol>
+<li>Set <code>DefaultBandwidthMeter.Builder(this).setInitialBitrateEstimate(8_000_000)</code> and measure (from the <code>state</code> lines) how long BUFFERING lasts at start on the 1500 kbit/s step, versus the default. Explain the trade-off from section 1.</li>
+<li>Add a second <code>TextView</code> driven by <code>DebugTextViewHelper(player, textView).start()</code> (and <code>stop()</code> in <code>onStop</code>). Which of your overlay's numbers does it also show, and which are missing?</li>
+<li>Two phones (or a phone and the emulator) on the same throttled server at once: does either oscillate? Relate it to cause 4 in section 6.</li>
+</ol>
+<h2 id="11-common-pitfalls">11. Common pitfalls</h2>
+<ul>
+<li><strong>Lying <code>BANDWIDTH</code> values.</strong> Media3 compares the <em>peak</em> <code>BANDWIDTH</code> with the estimate; an under-stated value makes it pick a rung it cannot sustain, an over-stated one wastes quality.</li>
+<li><strong>Reading the estimate as link speed.</strong> It is a median of recent <em>download</em> throughputs, shaped by segment size, TTFB and TCP ramp-up.</li>
+<li><strong>Confusing loading and playing rungs.</strong> <code>onLoadCompleted</code> shows the decision; the screen follows a buffer-length later.</li>
+<li><strong>Waiting for <code>onDroppedVideoFrames</code>.</strong> It reports in batches of 50 by default; poll <code>videoDecoderCounters</code> for a live count.</li>
+<li><strong>Throttling that does not apply</strong> — <code>adb reverse</code> with emulator network speed, or a <code>tc</code> rule on the wrong interface. Verify with server-side download times.</li>
+<li><strong>Testing with the shared bandwidth meter.</strong> The default meter is a per-process singleton; the second test in one app session starts from the first test's estimate. Use a fresh meter (or restart the app) for comparable runs.</li>
+<li><strong>Copying old defaults from blog posts.</strong> Media3 1.11.1 starts playback at 1 s / resumes at 2 s; older posts say 2.5 s / 5 s.</li>
+<li><strong>Tuning on a stable network</strong> (section 6) and <strong>ladders with a big gap at the bottom</strong> — if the lowest rung needs 1.3 Mbit/s of estimate, a 1 Mbit/s user stalls whatever the algorithm does.</li>
+<li><strong>Doing work on the main thread in listeners</strong> (file writes, JSON building): the overlay itself causes dropped frames.</li>
+</ul>
+<h2 id="12-self-test">12. Self-test</h2>
+<ol>
+<li>Your ladder's <code>BANDWIDTH</code> values are 900 144 (360p), 1 633 344 (480p), 3 134 336 (720p) and 5 514 416 (1080p) bit/s. With Media3's default <code>bandwidthFraction</code>, the bandwidth estimate is 4.0 Mbit/s. Which rung is ideal, and what is the minimum estimate that unlocks 720p?</li>
+<li>You are playing 1080p (segments ≈ 2.64 MB, 4 s) with about 50 s buffered when the network drops from 10 to 2.5 Mbit/s. Explain why Media3 does not switch down at once, and estimate roughly how long it stays on 1080p.</li>
+<li>Give one strength and one weakness of throughput-based and of buffer-based ABR. What kind is Media3's <code>AdaptiveTrackSelection</code>, and what does BOLA optimise?</li>
+<li>Your overlay's <em>loading</em> line changes to 480p but the <em>playing</em> line stays at 1080p for about 25 seconds. Explain the gap, and name the callbacks that feed each line.</li>
+</ol>
+<h2 id="13-further-reading">13. Further reading</h2>
+<ul>
+<li><strong>Android Developers, Media3 ExoPlayer guides:</strong> "Track selection" (developer.android.com/media/media3/exoplayer/track-selection), "Analytics" (…/exoplayer/analytics), "Debug logging" (…/exoplayer/debug-logging), "Customization" (…/exoplayer/customization) and "Network stacks" (…/exoplayer/network-stacks).</li>
+<li><strong>Media3 API reference:</strong> <code>AdaptiveTrackSelection</code>, <code>AnalyticsListener</code>, <code>DefaultLoadControl.Builder</code> and <code>DebugTextViewHelper</code> under developer.android.com/reference/androidx/media3/.</li>
+<li><strong>Media3 source</strong> — github.com/androidx/media: read <code>AdaptiveTrackSelection.java</code>, <code>DefaultBandwidthMeter.java</code>, <code>SlidingPercentile.java</code> and <code>DefaultLoadControl.java</code> in <code>libraries/exoplayer</code>. They are short and well commented; every default in this guide came from there.</li>
+<li><strong>Android Studio documentation:</strong> "Send emulator console commands" (developer.android.com/studio/run/emulator-console) for <code>network speed</code>/<code>delay</code>, and "Inspect network traffic with the Network Inspector" (developer.android.com/studio/debug/network-profiler).</li>
+<li><strong>Linux man pages</strong> <code>tc-tbf(8)</code> and <code>tc-netem(8)</code> (man7.org/linux/man-pages/man8/tc-tbf.8.html, …/tc-netem.8.html); <strong>Charles Proxy, "Bandwidth Throttle"</strong> (charlesproxy.com/documentation/proxying/throttling/).</li>
+<li><strong>Te-Yuan Huang et al., "A Buffer-Based Approach to Rate Adaptation: Evidence from a Large Video Streaming Service"</strong>, ACM SIGCOMM 2014 (BBA).</li>
+<li><strong>Kevin Spiteri, Rahul Urgaonkar, Ramesh K. Sitaraman, "BOLA: Near-Optimal Bitrate Adaptation for Online Videos"</strong>, IEEE INFOCOM 2016.</li>
+<li><strong>Xiaoqi Yin et al., "A Control-Theoretic Approach for Dynamic Adaptive Video Streaming over HTTP"</strong>, ACM SIGCOMM 2015 (MPC).</li>
+<li><strong>dash.js</strong> (github.com/Dash-Industry-Forum/dash.js) — its ABR rules (throughput, BOLA and their combination) are readable JavaScript.</li>
+</ul>
+<section class="answer-key" id="answers"><h2 id="answer-key">Answer key</h2>
+<ol>
+<li>Allocated = 4.0 × 0.7 = <strong>2.8 Mbit/s</strong>. 720p needs 3.13 (too high); <strong>480p</strong> (1.63) is the highest that fits. 720p needs an estimate of at least 3 134 336 ÷ 0.7 ≈ <strong>4.48 Mbit/s</strong> (more if a TTFB-aware meter subtracts waiting time). If the player is currently on 360p, it also needs ≥ 10 s buffered before it will switch up.</li>
+<li><code>maxDurationForQualityDecreaseMs</code> = 25 s: while 25 s or more is buffered, Media3 defers switching down and spends buffer instead. Each 2.64 MB segment takes 2.64 × 8 ÷ 2.5 ≈ 8.4 s to fetch for 4 s of video, so the buffer drains at about (8.4 − 4) ÷ 8.4 ≈ 0.53 s per second; from ~50 s to 25 s takes about 25 ÷ 0.53 ≈ <strong>47–49 s</strong> (the simulator gives 49 s). Then it drops to the rung that 2.5 × 0.7 = 1.75 Mbit/s allows: <strong>480p</strong>. No stall occurs.</li>
+<li>Throughput-based: reacts quickly and starts well, but noisy or over-optimistic estimates cause oscillation and stalls. Buffer-based (BBA/BOLA): stable with few stalls and needs no estimate, but starts on the lowest rung, needs a large buffer and reacts late. Media3's <code>AdaptiveTrackSelection</code> is <strong>throughput-based</strong> (median estimate × 0.7) with <strong>buffer-based guards</strong> (10 s before up-switching, deferring down-switches above 25 s), so it is a simple hybrid. BOLA picks the rung that maximises (V·(utility + γ) − buffer) ÷ segment size, i.e. a long-run trade-off between quality (log of bitrate) and buffer safety, without predicting bandwidth.</li>
+<li>The buffer sits between download and screen. 480p segments were <em>downloaded</em> from the switch onwards (line fed by <code>onLoadCompleted</code>, <code>mediaLoadData.trackFormat</code>), but the renderer first has to play the ~25 s of 1080p already buffered; the <em>playing</em> line (fed by <code>onVideoInputFormatChanged</code> / <code>player.videoFormat</code>) changes only when the first 480p sample reaches the decoder. The gap ≈ the buffer level at the moment of the switch.</li>
+</ol></section>
+    <div class="pager"><a href="week-07.html">← Week 7: HLS and MPEG-DASH fundamentals</a><span></span></div>
+  </article>
+</div>
+<footer class="site">Prepared for Arunkumar Maniam Rajan · Built 2026-11-23 ·
+Progress checkmarks are stored only in this browser (localStorage).</footer></body></html>
