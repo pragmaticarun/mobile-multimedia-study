@@ -1,0 +1,1055 @@
+<!doctype html><html lang="en-IN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 9: AVPlayer on iOS &amp; Mini-project 2 wrap-up — Mobile Multimedia Study</title>
+<link rel="stylesheet" href="../assets/pygments.css"><link rel="stylesheet" href="../assets/content.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script defer src="../assets/app.js"></script></head><body><div class="topbar"><div class="inner">
+<a class="brand" href="../index.html">Mobile Multimedia Study<small>52-week roadmap</small></a>
+<nav><a href="week-01.html">W1</a><a href="week-02.html">W2</a><a href="week-03.html">W3</a><a href="week-04.html">W4</a><a href="week-05.html">W5</a><a href="week-06.html">W6</a><a href="week-07.html">W7</a><a href="week-08.html">W8</a><a href="week-09.html">W9</a><a href="../index.html">Roadmap</a></nav></div><div class="readbar"></div></div>
+<section class="wk-hero"><div class="inner">
+  <div class="kicker">Week 9 of 52 · Phase 2 — Platform playback (weeks 6–9)</div>
+  <h1>AVPlayer on iOS &amp; Mini-project 2 wrap-up</h1>
+  <div class="meta"><span><span class="badge b-sent">SENT</span></span><span>Tutorial § 2.5 The iOS Media Stack, Exercise 2.9 Play HLS with AVPlayer, Exercise 2.13 throttling, Mini-project 2 (iOS half + wrap-up)</span>
+    <span>Sent: 2026-11-30</span><span>Study time: 8–10 hours</span></div>
+  <p class="summary">The last week of Phase 2. The iOS media stack (AVKit vs AVFoundation), AVPlayer, AVPlayerItem and AVURLAsset, how to tell whether playback is really happening (status, timeControlStatus, reasonForWaitingToPlay), observing a player with KVO, Combine and notifications, the HLS access and error logs, Apple&#x27;s opaque ABR and the few knobs it gives you, the Apple HLS authoring rules your Week 8 ladder breaks — then the iOS half of Mini-project 2 and a side-by-side Android vs iOS comparison on the same ladder. Includes a path for doing the week on Ubuntu without a Mac.</p>
+  <div class="actions">
+    <a class="btn" href="../pdf/Week09_AVPlayer_on_iOS_Mini_project_2_wrap_up.pdf" download>⬇ Download PDF · 23 pages</a>
+    <button class="btn secondary" id="mark-done" type="button">Mark week as completed</button>
+    <span id="items-progress" style="color:#4b5563;font-size:.92rem"></span>
+  </div>
+</div></section>
+<div class="layout">
+  <aside class="toc"><h4>On this page</h4><ol><li class="l2"><a href="#how-to-use-this-guide">How to use this guide</a></li><li class="l2"><a href="#1-the-ios-media-stack">1. The iOS media stack</a></li><li class="l2"><a href="#2-a-first-hls-player-in-swiftui">2. A first HLS player in SwiftUI</a></li><li class="l2"><a href="#3-is-it-actually-playing">3. Is it actually playing?</a></li><li class="l2"><a href="#4-watching-a-player-kvo-combine-notifications-and-timers">4. Watching a player: KVO, Combine, notifications and timers</a></li><li class="l2"><a href="#5-the-hls-access-log-and-error-log">5. The HLS access log and error log</a></li><li class="l2"><a href="#6-apples-abr-and-the-knobs-you-do-have">6. Apple&#x27;s ABR — and the knobs you do have</a></li><li class="l2"><a href="#7-authoring-for-apple-devices">7. Authoring for Apple devices</a></li><li class="l2"><a href="#8-background-audio-and-picture-in-picture-basics">8. Background audio and Picture in Picture (basics)</a></li><li class="l2"><a href="#9-throttling-on-apple-devices">9. Throttling on Apple devices</a></li><li class="l2"><a href="#10-mini-project-2-wrap-up-one-ladder-two-platforms">10. Mini-project 2 wrap-up: one ladder, two platforms</a></li><li class="l2"><a href="#11-hands-on-exercises">11. Hands-on exercises</a></li><li class="l3"><a href="#exercise-a-check-your-ladder-against-apples-rules-linux-all-paths">Exercise A — Check your ladder against Apple&#x27;s rules (Linux; all paths)</a></li><li class="l3"><a href="#exercise-b-mini-project-2-ios-the-debug-overlay-paths-a-and-b">Exercise B — Mini-project 2 (iOS): the debug overlay (paths A and B)</a></li><li class="l3"><a href="#exercise-c-throttle-and-watch-apples-abr-paths-a-b-c">Exercise C — Throttle and watch Apple&#x27;s ABR (paths A, B, C)</a></li><li class="l3"><a href="#exercise-d-the-side-by-side-report-all-paths-android-half-needs-your-week-8-app">Exercise D — The side-by-side report (all paths; Android half needs your Week 8 app)</a></li><li class="l3"><a href="#exercise-e-stretch-data-saver-the-31-mbits-experiment-and-picture-in-picture-paths-ab">Exercise E — (Stretch) Data saver, the 3.1 Mbit/s experiment, and Picture in Picture (paths A/B)</a></li><li class="l2"><a href="#12-common-pitfalls">12. Common pitfalls</a></li><li class="l2"><a href="#13-self-test">13. Self-test</a></li><li class="l2"><a href="#14-further-reading">14. Further reading</a></li><li class="l2"><a href="#answer-key">Answer key</a></li></ol></aside>
+  <article class="content" data-week="9"><h2 id="how-to-use-this-guide">How to use this guide</h2>
+<p>This guide covers tutorial section <strong>2.5 The iOS Media Stack</strong>, <strong>Exercise 2.9</strong> (Play HLS with AVPlayer in SwiftUI), the Apple side of the throttling step in <strong>Exercise 2.13</strong> (Network Link Conditioner), and the iOS half of <strong>Mini-project 2</strong> ("HLS player with debug overlay … AVPlayer access log"). It closes <strong>Phase 2 — Platform playback</strong>: after this week you should be able to explain, measure and compare how both mobile platforms play the same HLS ladder.</p>
+<div class="admonition warning">
+<p class="admonition-title">You use Ubuntu — read this first</p>
+<p>Building and running an iOS app needs <strong>a Mac with Xcode</strong>. There is no iOS Simulator for Linux. Choose one path before you start:</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What you need</th>
+<th>What you can do this week</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A. Mac available</strong> (your own, borrowed, or office)</td>
+<td>Mac with Xcode; optionally an iPhone + USB cable</td>
+<td>Everything: Simulator app, real device, Network Link Conditioner</td>
+</tr>
+<tr>
+<td><strong>B. Cloud Mac</strong></td>
+<td>A rented macOS machine (for example AWS EC2 Mac instances, which are billed for at least 24 hours per host, or a Mac rental service)</td>
+<td>Build and run in the Simulator over remote desktop; no real iPhone</td>
+</tr>
+<tr>
+<td><strong>C. No Mac, but any iPhone/iPad in the family</strong></td>
+<td>Your Ubuntu laptop + the device on the same Wi-Fi</td>
+<td>Play your ladder in <strong>Safari</strong> (it uses the same system HLS engine) and watch its ABR from the <strong>server log</strong>; do all the Linux exercises</td>
+</tr>
+<tr>
+<td><strong>D. No Apple device at all</strong></td>
+<td>Ubuntu only</td>
+<td>Sections 1–10 as reading, Exercise A (runs on Linux), the Android half of Exercise D, and write the iOS code as a paper design</td>
+</tr>
+</tbody>
+</table>
+<p>Every exercise below says which paths it needs. Path C gives you real Apple ABR data with no Mac at all — try it if you can.</p>
+</div>
+<p>Where the numbers come from:</p>
+<ul>
+<li><strong>Measured</strong> (30 Nov 2026): the authoring-spec check in section 7 and Exercise A was run with the Linux script from this guide on the <strong>Week 8 ladder</strong> (synthetic 1080p/720p/480p/360p clip at 24 fps, FFmpeg 7.1). The data-per-hour and cap figures use that ladder's <code>BANDWIDTH</code> / <code>AVERAGE-BANDWIDTH</code> values.</li>
+<li><strong>From Apple's documentation</strong>: every API name, its first iOS version, and every authoring rule number was checked against developer.apple.com on 30 Nov 2026.</li>
+<li><strong>Illustrative</strong>: Figure 9.3 (an access-log timeline) and the worked example built on it are made-up numbers to show the arithmetic. Your own log in Exercise C is the real thing.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Session</th>
+<th>Suggested activity</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Sections 1–3: the iOS stack, a first SwiftUI player, playback states. Exercise A (Linux).</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sections 4–6: observing a player, the access log, Apple's ABR and its knobs.</td>
+<td>1.5 h</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Exercise B: the iOS app and its debug overlay (paths A/B), or section 9 + Safari set-up (path C).</td>
+<td>2.5 h</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Exercise C (throttle on Apple) and Exercise D (side-by-side report).</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Exercise E if time, self-test, and close Phase 2 in your notebook.</td>
+<td>1 h</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Learning objectives.</strong></p>
+<ol>
+<li>Draw the iOS media stack and say what AVKit, AVFoundation, Core Media and VideoToolbox each do.</li>
+<li>Play an HLS ladder with SwiftUI <code>VideoPlayer</code> and <code>AVPlayer</code>, with the right audio session and App Transport Security settings for a local server.</li>
+<li>Tell "can it play?" (<code>AVPlayerItem.status</code>) apart from "is it playing?" (<code>timeControlStatus</code>, <code>reasonForWaitingToPlay</code>), and count stalls correctly.</li>
+<li>Read the HLS access and error logs, sum per-event fields correctly, and compute session KPIs (time-weighted bitrate, stalls per hour).</li>
+<li>Explain how Apple's ABR differs from Media3's, and use <code>preferredPeakBitRate</code>, <code>preferredMaximumResolution</code> and <code>preferredForwardBufferDuration</code>.</li>
+<li>Check a ladder against Apple's HLS Authoring Specification and fix the common failures.</li>
+<li>Build the iOS debug overlay and compare Android and iOS behaviour on the same ladder and the same throttle plan.</li>
+</ol>
+<h2 id="1-the-ios-media-stack">1. The iOS media stack</h2>
+<p>Tutorial section 2.5 lists the iOS media frameworks as layers. Playback uses the top four.</p>
+<figure id="fig-9-1"><img src="../figures/w09_ios_stack.svg" alt="The iOS playback stack (left) and the objects in one HLS player (right). Your overlay watches the player and the item." loading="lazy"><figcaption><b>Figure 9.1</b> — The iOS playback stack (left) and the objects in one HLS player (right). Your overlay watches the player and the item.</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Framework / class</th>
+<th>Android equivalent from Weeks 6–8</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UI playback</td>
+<td><strong>AVKit</strong> — SwiftUI <code>VideoPlayer</code>, <code>AVPlayerViewController</code></td>
+<td>Media3 <code>PlayerView</code> (media3-ui)</td>
+</tr>
+<tr>
+<td>Playback engine</td>
+<td><strong>AVFoundation</strong> — <code>AVPlayer</code>, <code>AVPlayerItem</code>, <code>AVQueuePlayer</code>, <code>AVPlayerLayer</code></td>
+<td><code>ExoPlayer</code> + its HLS module</td>
+</tr>
+<tr>
+<td>Assets</td>
+<td><code>AVAsset</code> / <code>AVURLAsset</code></td>
+<td><code>MediaItem</code> + <code>MediaSource</code></td>
+</tr>
+<tr>
+<td>Audio policy</td>
+<td><code>AVAudioSession</code></td>
+<td><code>AudioAttributes</code> + audio focus</td>
+</tr>
+<tr>
+<td>Codecs</td>
+<td><strong>VideoToolbox</strong>, <strong>AudioToolbox</strong></td>
+<td><code>MediaCodec</code> (Phase 3)</td>
+</tr>
+<tr>
+<td>Buffers and time</td>
+<td><strong>Core Media</strong> (<code>CMTime</code>, <code>CMSampleBuffer</code>), <strong>Core Video</strong> (<code>CVPixelBuffer</code>)</td>
+<td><code>Format</code>, timestamps in µs, <code>Surface</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>AVKit or AVFoundation?</strong> AVFoundation does the work: it downloads playlists and segments, runs ABR, demuxes, decodes through VideoToolbox and keeps audio and video in sync. AVKit only adds the standard user interface on top: play/pause, scrubbing, AirPlay, Picture in Picture. You can draw video without AVKit by putting an <code>AVPlayerLayer</code> in your own view, but then you build every control yourself.</p>
+<p><strong>The five objects you meet this week:</strong></p>
+<ul>
+<li><code>AVURLAsset</code> — the <em>description</em> of media at a URL (for HLS, the multivariant playlist). It has no playback position.</li>
+<li><code>AVPlayerItem</code> — one <em>playback session</em> of an asset: its current time, what is buffered (<code>loadedTimeRanges</code>), its <code>status</code>, and the <strong>access and error logs</strong>. Create a new item for each playback.</li>
+<li><code>AVPlayer</code> — the <em>controller</em>: <code>play()</code>, <code>pause()</code>, <code>seek(to:)</code>, <code>rate</code>, <code>timeControlStatus</code>. It plays one current item.</li>
+<li><code>AVQueuePlayer</code> — a subclass of <code>AVPlayer</code> that plays a list of items one after another (like <code>setMediaItems</code> in Media3).</li>
+<li><code>AVPlayerLayer</code> / <code>VideoPlayer</code> — where the pictures go.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">One big difference from Media3</p>
+<p>Media3 is a library inside your app. You can read its source, replace its bandwidth meter and change every ABR constant (Week 8). AVFoundation is part of the operating system. It is closed source, and its HLS engine and ABR are the same for every app on the phone. You get <strong>observability</strong> (logs, states) and a few <strong>preferences</strong> (caps), not control. Section 6 explains what that means in practice.</p>
+</div>
+<h2 id="2-a-first-hls-player-in-swiftui">2. A first HLS player in SwiftUI</h2>
+<p>Exercise 2.9 of the tutorial is the smallest useful player:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">import</span><span class="w"> </span><span class="nc">SwiftUI</span>
+<span class="kd">import</span><span class="w"> </span><span class="nc">AVKit</span>
+
+<span class="kd">struct</span><span class="w"> </span><span class="nc">PlayerScreen</span><span class="p">:</span><span class="w"> </span><span class="n">View</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="p">@</span><span class="n">State</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">player</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="bp">AVPlayer</span><span class="p">(</span><span class="n">url</span><span class="p">:</span><span class="w"> </span><span class="n">URL</span><span class="p">(</span><span class="n">string</span><span class="p">:</span><span class="w"> </span><span class="s">"http://127.0.0.1:8000/master.m3u8"</span><span class="p">)</span><span class="o">!</span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">var</span><span class="w"> </span><span class="nv">body</span><span class="p">:</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="n">View</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">VideoPlayer</span><span class="p">(</span><span class="n">player</span><span class="p">:</span><span class="w"> </span><span class="n">player</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">onAppear</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="n">play</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">onDisappear</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="n">pause</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>AVPlayer(url:)</code> builds the <code>AVURLAsset</code> and <code>AVPlayerItem</code> for you. <code>VideoPlayer</code> (iOS 14+) shows the video with the system controls. Three more things make it behave like a real media app.</p>
+<p><strong>1. The audio session.</strong> iOS decides how your app's sound mixes with other apps through the <strong>audio session category</strong>. The default category is silenced by the Ring/Silent switch and stops when the screen locks. A video player wants <code>.playback</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">import</span><span class="w"> </span><span class="nc">AVFoundation</span>
+
+<span class="kd">func</span><span class="w"> </span><span class="nf">configureAudioSession</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">do</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">session</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="bp">AVAudioSession</span><span class="p">.</span><span class="n">sharedInstance</span><span class="p">()</span>
+<span class="w">        </span><span class="k">try</span><span class="w"> </span><span class="n">session</span><span class="p">.</span><span class="n">setCategory</span><span class="p">(.</span><span class="n">playback</span><span class="p">,</span><span class="w"> </span><span class="n">mode</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">moviePlayback</span><span class="p">)</span>
+<span class="w">        </span><span class="k">try</span><span class="w"> </span><span class="n">session</span><span class="p">.</span><span class="n">setActive</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="bp">print</span><span class="p">(</span><span class="s">"Audio session error: </span><span class="si">\(</span><span class="n">error</span><span class="si">)</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Call it once at launch. For audio to continue in the background you also need the <strong>Audio, AirPlay, and Picture in Picture</strong> background mode (section 8).</p>
+<p><strong>2. App Transport Security (ATS).</strong> By default iOS apps may only load <code>https://</code> URLs. Your laptop serves plain <code>http://</code>, so you need an exception in the app's Info.plist. The right one for a test server on your network is <strong><code>NSAllowsLocalNetworking</code></strong> (under <code>NSAppTransportSecurity</code>). Apple's documentation says it allows connections to unqualified host names, <code>.local</code> names and IPv4/IPv6 addresses, and that from <strong>iOS 17</strong> connections to IP addresses are no longer allowed by default — so <code>http://192.168.1.20:8000/…</code> fails on a current iPhone without it. Do <strong>not</strong> reach for <code>NSAllowsArbitraryLoads</code>, which switches ATS off for the whole internet.</p>
+<p><strong>3. The Local Network permission.</strong> On a real iPhone, connecting to a device on your Wi-Fi may trigger a "find and connect to devices on your local network" prompt. Add a short reason under <code>NSLocalNetworkUsageDescription</code> and tap <strong>Allow</strong>. The Simulator runs on the Mac's own network stack, so there <code>http://127.0.0.1:8000</code> reaches a server on the same Mac.</p>
+<div class="admonition tip">
+<p class="admonition-title">Loading asset properties the modern way</p>
+<p>Before iOS 15/16 you loaded asset properties with <code>loadValuesAsynchronously(forKeys:)</code>. Now you use <code>async</code>/<code>await</code>. For HLS you can even list the ladder the player sees (iOS 15+):</p>
+<div class="highlight"><pre><span></span><code><span class="kd">func</span><span class="w"> </span><span class="nf">printLadder</span><span class="p">(</span><span class="kc">_</span><span class="w"> </span><span class="n">url</span><span class="p">:</span><span class="w"> </span><span class="n">URL</span><span class="p">)</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="nv">asset</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="bp">AVURLAsset</span><span class="p">(</span><span class="n">url</span><span class="p">:</span><span class="w"> </span><span class="n">url</span><span class="p">)</span>
+<span class="w">    </span><span class="k">guard</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nv">variants</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="k">try</span><span class="p">?</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="n">asset</span><span class="p">.</span><span class="n">load</span><span class="p">(.</span><span class="n">variants</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="k">for</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">variants</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">size</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">v</span><span class="p">.</span><span class="n">videoAttributes</span><span class="p">?.</span><span class="n">presentationSize</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="p">.</span><span class="n">zero</span>
+<span class="w">        </span><span class="bp">print</span><span class="p">(</span><span class="s">"variant </span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">size</span><span class="p">.</span><span class="n">width</span><span class="si">))</span><span class="s">x</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">size</span><span class="p">.</span><span class="n">height</span><span class="si">))</span><span class="s"> "</span><span class="w"> </span><span class="o">+</span>
+<span class="w">              </span><span class="s">"peak </span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">v</span><span class="p">.</span><span class="n">peakBitRate</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="si">))</span><span class="s"> avg </span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">v</span><span class="p">.</span><span class="n">averageBitRate</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="si">))</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>peakBitRate</code> and <code>averageBitRate</code> are your playlist's <code>BANDWIDTH</code> and <code>AVERAGE-BANDWIDTH</code> — a quick way to check that the player read the master playlist you think it did.</p>
+</div>
+<h2 id="3-is-it-actually-playing">3. Is it actually playing?</h2>
+<p>On Android you had one state machine: <code>IDLE</code>, <code>BUFFERING</code>, <code>READY</code>, <code>ENDED</code>, plus <code>playWhenReady</code> (Week 6). AVFoundation splits the same information over three properties. Mixing them up is the most common AVPlayer bug.</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Property</th>
+<th>Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Can this item be played at all?</td>
+<td><code>AVPlayerItem.status</code></td>
+<td><code>.unknown</code> → <code>.readyToPlay</code> or <code>.failed</code> (then read <code>item.error</code>)</td>
+</tr>
+<tr>
+<td>What did the app ask for?</td>
+<td><code>AVPlayer.rate</code></td>
+<td>0 = paused, 1 = play at normal speed</td>
+</tr>
+<tr>
+<td>What is really happening?</td>
+<td><code>AVPlayer.timeControlStatus</code> (iOS 10+)</td>
+<td><code>.paused</code>, <code>.waitingToPlayAtSpecifiedRate</code>, <code>.playing</code></td>
+</tr>
+<tr>
+<td>Why is it waiting?</td>
+<td><code>AVPlayer.reasonForWaitingToPlay</code> (iOS 10+)</td>
+<td><code>.toMinimizeStalls</code>, <code>.evaluatingBufferingRate</code>, <code>.noItemToPlay</code>, and newer <code>.waitingForCoordinatedPlayback</code>, <code>.interstitialEvent</code>; <code>nil</code> when not waiting</td>
+</tr>
+</tbody>
+</table>
+<figure id="fig-9-2"><img src="../figures/w09_time_control.svg" alt="The timeControlStatus state machine. Stalls are the playing → waiting transitions; rate stays 1 the whole time." loading="lazy"><figcaption><b>Figure 9.2</b> — The timeControlStatus state machine. Stalls are the playing → waiting transitions; rate stays 1 the whole time.</figcaption></figure>
+<p><strong>Automatic waiting.</strong> Since iOS 10, <code>AVPlayer.automaticallyWaitsToMinimizeStalling</code> is <code>true</code> by default. When you call <code>play()</code> the player sets <code>rate</code> to 1 but does not start the clock until it predicts it can keep playing without stalling; meanwhile <code>timeControlStatus</code> is <code>.waitingToPlayAtSpecifiedRate</code>. If the buffer runs dry during playback, the player goes back to waiting and resumes <strong>by itself</strong> when enough is buffered — <code>rate</code> stays 1 throughout. <code>playImmediately(atRate:)</code> skips the wait and plays whatever is buffered, accepting the risk of a stall.</p>
+<div class="admonition warning">
+<p class="admonition-title">Pitfall — <code>rate == 1</code> does not mean playing</p>
+<p>During start-up and every stall, <code>rate</code> is 1 and nothing moves. A "Pause" button shown because <code>rate == 1</code> is right; a "playing" metric based on <code>rate</code> is wrong. Apple's WWDC18 session <em>Measuring and Optimizing HLS Performance</em> recommends measuring start-up time as the moment <code>timeControlStatus</code> becomes <code>.playing</code>, and stall duration from <code>playbackStalledNotification</code> until playback resumes.</p>
+</div>
+<p><strong>Mapping to Media3.</strong> <code>.readyToPlay</code> is <em>not</em> Media3's <code>STATE_READY</code> — it only means the item has loaded enough to know it is playable. The closest match to <code>STATE_BUFFERING</code> while <code>playWhenReady</code> is true is <code>timeControlStatus == .waitingToPlayAtSpecifiedRate</code>. <code>isPlaying</code> in Media3 ≈ <code>timeControlStatus == .playing</code>. The end of the item is reported by <code>AVPlayerItem.didPlayToEndTimeNotification</code> (Media3: <code>STATE_ENDED</code>).</p>
+<div class="admonition example">
+<p class="admonition-title">Worked example — CMTime for a 0.5 s timer</p>
+<p>AVFoundation measures time as a rational number, just like the timebases of Week 3: <code>CMTime(value, timescale)</code> means value ÷ timescale seconds. <code>CMTime(seconds: 0.5, preferredTimescale: 600)</code> is stored as <strong>300/600</strong>. Apple's samples use 600 because it divides evenly by 24, 25 and 30 fps (600 = 24 × 25 = 30 × 20), so frame times at those rates are exact integers: one frame at 24 fps is 25/600 s.</p>
+</div>
+<h2 id="4-watching-a-player-kvo-combine-notifications-and-timers">4. Watching a player: KVO, Combine, notifications and timers</h2>
+<p>An overlay needs to hear about changes. AVFoundation offers four mechanisms; you will use all of them.</p>
+<table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Use it for</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Key-value observing (KVO)</strong></td>
+<td>Properties Apple marks as observable</td>
+<td><code>item.observe(\.status) { item, _ in … }</code></td>
+</tr>
+<tr>
+<td><strong>Combine</strong> (<code>publisher(for:)</code>)</td>
+<td>The same KVO properties, as a stream you can <code>receive(on:)</code> the main queue</td>
+<td><code>player.publisher(for: \.timeControlStatus)</code></td>
+</tr>
+<tr>
+<td><strong>NotificationCenter</strong></td>
+<td>One-off events</td>
+<td><code>AVPlayerItem.newAccessLogEntryNotification</code>, <code>.newErrorLogEntryNotification</code>, <code>.playbackStalledNotification</code>, <code>.didPlayToEndTimeNotification</code></td>
+</tr>
+<tr>
+<td><strong>Periodic time observer</strong></td>
+<td>Progress while the clock runs</td>
+<td><code>player.addPeriodicTimeObserver(forInterval:queue:using:)</code></td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="kd">let</span><span class="w"> </span><span class="nv">interval</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">CMTime</span><span class="p">(</span><span class="n">seconds</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="p">,</span><span class="w"> </span><span class="n">preferredTimescale</span><span class="p">:</span><span class="w"> </span><span class="mi">600</span><span class="p">)</span>
+<span class="kd">let</span><span class="w"> </span><span class="nv">token</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="n">addPeriodicTimeObserver</span><span class="p">(</span><span class="n">forInterval</span><span class="p">:</span><span class="w"> </span><span class="n">interval</span><span class="p">,</span><span class="w"> </span><span class="n">queue</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">main</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">time</span><span class="w"> </span><span class="k">in</span>
+<span class="w">    </span><span class="bp">print</span><span class="p">(</span><span class="s">"t = </span><span class="si">\(</span><span class="n">time</span><span class="p">.</span><span class="n">seconds</span><span class="si">)</span><span class="s">"</span><span class="p">)</span>
+<span class="p">}</span>
+<span class="c1">// keep `token`, and later: player.removeTimeObserver(token)</span>
+</code></pre></div>
+<p>Four rules that save hours:</p>
+<ol>
+<li><strong>Not everything is observable.</strong> The access-log event properties are explicitly <em>not</em> KVO-compatible — you read them when <code>newAccessLogEntryNotification</code> arrives or on a timer.</li>
+<li><strong>Notifications may arrive on another thread.</strong> Apple's documentation for the log and stall notifications says so. Hop to the main queue before touching UI (<code>.receive(on: DispatchQueue.main)</code> in Combine).</li>
+<li><strong>Keep the tokens.</strong> A KVO observation or Combine subscription you do not store is cancelled immediately; a periodic observer you never remove keeps running.</li>
+<li><strong>The periodic observer follows the media clock.</strong> It fires "during playback, according to the progress of the player's current time" — so it goes <strong>quiet during a stall</strong>, exactly when your overlay matters most. For an overlay, drive the display with a wall-clock timer (<code>Timer.publish</code>) and use the periodic observer for progress bars.</li>
+</ol>
+<h2 id="5-the-hls-access-log-and-error-log">5. The HLS access log and error log</h2>
+<p><code>AVPlayerItem.accessLog()</code> returns an <code>AVPlayerItemAccessLog</code>; its <code>events</code> array holds <code>AVPlayerItemAccessLogEvent</code> objects. Apple's description: each event "collates the data that relates to each uninterrupted period of playback". In practice a new event starts when the variant changes or the user seeks (WWDC18 session 502), and <code>newAccessLogEntryNotification</code> fires when one is added. Many fields are named after W3C log fields (the <code>c-…</code>/<code>sc-…</code> names), and unknown values are <strong>negative</strong> (−1).</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning (Apple's wording, shortened)</th>
+<th>Log name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>indicatedBitrate</code></td>
+<td>Throughput required to play the stream, as advertised by the server — the variant's <code>BANDWIDTH</code></td>
+<td><code>sc-indicated-bitrate</code></td>
+</tr>
+<tr>
+<td><code>indicatedAverageBitrate</code> (iOS 10)</td>
+<td>The advertised average — <code>AVERAGE-BANDWIDTH</code></td>
+<td><code>sc-indicated-avg-bitrate</code></td>
+</tr>
+<tr>
+<td><code>observedBitrate</code></td>
+<td>Empirical throughput across all media downloaded</td>
+<td><code>c-observed-bitrate</code></td>
+</tr>
+<tr>
+<td><code>switchBitrate</code> (iOS 7)</td>
+<td>The bandwidth value that caused a switch, up or down</td>
+<td><code>c-switch-bitrate</code></td>
+</tr>
+<tr>
+<td><code>numberOfStalls</code></td>
+<td>Playback stalls in this event</td>
+<td><code>c-stalls</code></td>
+</tr>
+<tr>
+<td><code>numberOfDroppedVideoFrames</code></td>
+<td>Dropped video frames in this event</td>
+<td><code>c-frames-dropped</code></td>
+</tr>
+<tr>
+<td><code>durationWatched</code></td>
+<td>Seconds of media played in this event</td>
+<td><code>c-duration-watched</code></td>
+</tr>
+<tr>
+<td><code>startupTime</code> (iOS 7)</td>
+<td>Time until the item was ready to play</td>
+<td><code>c-startup-time</code></td>
+</tr>
+<tr>
+<td><code>numberOfMediaRequests</code>, <code>numberOfBytesTransferred</code>, <code>transferDuration</code></td>
+<td>Segment requests, bytes and download time</td>
+<td><code>sc-count</code>, …</td>
+</tr>
+<tr>
+<td><code>averageVideoBitrate</code>, <code>averageAudioBitrate</code> (iOS 10)</td>
+<td>Measured average bitrate of the tracks</td>
+<td><code>c-avg-video-bitrate</code>, …</td>
+</tr>
+<tr>
+<td><code>uri</code>, <code>serverAddress</code>, <code>playbackSessionID</code></td>
+<td>What was played, from where, in which session</td>
+<td><code>uri</code>, <code>s-ip</code>, <code>cs-guid</code></td>
+</tr>
+</tbody>
+</table>
+<figure id="fig-9-3"><img src="../figures/w09_access_log.svg" alt="Illustrative access log: four events, one per uninterrupted period. Totals must be summed over all events." loading="lazy"><figcaption><b>Figure 9.3</b> — Illustrative access log: four events, one per uninterrupted period. Totals must be summed over all events.</figcaption></figure>
+<p>The <strong>error log</strong> (<code>item.errorLog()</code>, <code>AVPlayerItemErrorLogEvent</code>) records problems the player recovered from — or did not: <code>date</code>, <code>uri</code>, <code>errorStatusCode</code> (for example an HTTP 404 for a missing segment), <code>errorDomain</code>, <code>errorComment</code>. A player can keep playing after an error-log entry (it may switch to another variant); a fatal problem additionally sets <code>item.status = .failed</code>.</p>
+<div class="admonition example">
+<p class="admonition-title">Worked example — session KPIs from the access log</p>
+<p>Figure 9.3's four events have <code>indicatedBitrate</code> 1.633, 5.514, 1.633 and 3.134 Mbit/s with <code>durationWatched</code> 22, 48, 25 and 35 s, and <code>numberOfStalls</code> 0, 1, 0, 0.</p>
+<ul>
+<li>Total watched = 22 + 48 + 25 + 35 = <strong>130 s</strong>.</li>
+<li>Time-weighted indicated bitrate = (1.633 × 22 + 5.514 × 48 + 1.633 × 25 + 3.134 × 35) ÷ 130 = 451.2 ÷ 130 ≈ <strong>3.47 Mbit/s</strong> — the WWDC18 measure of "how good did it look".</li>
+<li>Stalls = 0 + 1 + 0 + 0 = <strong>1</strong>; stall rate = 1 ÷ (130 ÷ 3600 h) ≈ <strong>28 stalls per hour</strong>. Normalising per hour lets you compare a 2-minute test with a 40-minute film.</li>
+<li>Reading only <code>events.last</code> would report <strong>0 stalls</strong> and 3.13 Mbit/s — both wrong.</li>
+</ul>
+</div>
+<p><strong><code>extendedLogData()</code></strong> returns the whole log as text in the W3C Extended Log File Format — one header line of field names, then one line per event. Printing it at the end of a session gives you a file you can analyse on Ubuntu with any CSV-style tool.</p>
+<div class="admonition note">
+<p class="admonition-title">What the access log does not tell you</p>
+<p>There is no live "bandwidth estimate used by ABR" and no "rung being downloaded now". <code>observedBitrate</code> is a measured throughput, not necessarily the number the ABR used; <code>indicatedBitrate</code> describes the variant of the event. For the loading side, look at what the server sees (Exercise C).</p>
+</div>
+<h2 id="6-apples-abr-and-the-knobs-you-do-have">6. Apple's ABR — and the knobs you do have</h2>
+<p><strong>What Apple tells you.</strong> The HLS engine reads <code>BANDWIDTH</code> (peak) and <code>AVERAGE-BANDWIDTH</code> from the multivariant playlist, measures its downloads, and picks variants. The authoring specification (item 1.32) says the <strong>first variant listed</strong> is the default — the start point — and recommends listing a ~<strong>2000 kbit/s</strong> (average) variant first for Wi-Fi and, in the iOS amendments, ~<strong>730 kbit/s</strong> for cellular. <code>AVPlayerItem.startsOnFirstEligibleVariant</code> (iOS 14) makes playback start with the first eligible variant in that playlist.</p>
+<p><strong>What Apple does not tell you.</strong> The estimator, the safety factor (Media3's 0.7), the buffer thresholds (Media3's 10 s / 25 s) — none are published or configurable, and they can change with any iOS update. You learn its behaviour by measuring it, which is what Exercises C and D do.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Media3 1.11.1 (Week 8)</th>
+<th>AVFoundation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Source</td>
+<td>Open; in your APK</td>
+<td>Closed; part of iOS</td>
+</tr>
+<tr>
+<td>Estimator</td>
+<td><code>DefaultBandwidthMeter</code>, weighted median, replaceable</td>
+<td>Not exposed</td>
+</tr>
+<tr>
+<td>Rung rule</td>
+<td>Estimate × 0.7 vs <code>BANDWIDTH</code>, plus buffer hysteresis</td>
+<td>Not published</td>
+</tr>
+<tr>
+<td>Start rung</td>
+<td>From the initial estimate (network type + country)</td>
+<td>First variant listed in the master playlist</td>
+</tr>
+<tr>
+<td>Caps</td>
+<td><code>setMaxVideoBitrate</code>, <code>setMaxVideoSize</code></td>
+<td><code>preferredPeakBitRate</code>, <code>preferredMaximumResolution</code> (+ <code>…ForExpensiveNetworks</code>)</td>
+</tr>
+<tr>
+<td>Buffer size</td>
+<td><code>DefaultLoadControl</code> (50 s default)</td>
+<td><code>preferredForwardBufferDuration</code> (0 = let the system choose)</td>
+</tr>
+<tr>
+<td>Live estimate in your app</td>
+<td><code>onBandwidthEstimate</code></td>
+<td>No; access log <code>observedBitrate</code> only</td>
+</tr>
+<tr>
+<td>Streaming formats</td>
+<td>HLS, DASH, SmoothStreaming, RTSP</td>
+<td>HLS (no DASH, Week 7)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The knobs, all on <code>AVPlayerItem</code>:</strong></p>
+<ul>
+<li><strong><code>preferredPeakBitRate</code></strong> (iOS 8) — "the desired limit, in bits per second, of network bandwidth consumption". If the player cannot meet it, it goes as low as it can and keeps playing. 0 = no limit.</li>
+<li><strong><code>preferredPeakBitRateForExpensiveNetworks</code></strong> (iOS 15) — the same, applied only on <em>expensive</em> networks such as a cellular plan. It has no effect if it is less strict than <code>preferredPeakBitRate</code>.</li>
+<li><strong><code>preferredMaximumResolution</code></strong> (iOS 11) and <strong><code>preferredMaximumResolutionForExpensiveNetworks</code></strong> (iOS 15) — a <code>CGSize</code> cap; HLS only. <code>.zero</code> = no limit.</li>
+<li><strong><code>preferredForwardBufferDuration</code></strong> (iOS 10) — seconds to buffer ahead; 0 lets the system choose. Low values risk stalls; high values use more memory and data.</li>
+<li><strong><code>AVPlayer.automaticallyWaitsToMinimizeStalling</code></strong> — leave it <code>true</code> for streaming (section 3).</li>
+</ul>
+<figure id="fig-9-4"><img src="../figures/w09_caps.svg" alt="Left: two preferredPeakBitRate caps against the measured Week 8 ladder. Right: data per hour of each rung." loading="lazy"><figcaption><b>Figure 9.4</b> — Left: two preferredPeakBitRate caps against the measured Week 8 ladder. Right: data per hour of each rung.</figcaption></figure>
+<div class="admonition example">
+<p class="admonition-title">Worked example — a data-saver mode in rupees and gigabytes</p>
+<p>Data per hour = <code>AVERAGE-BANDWIDTH</code> × 3600 ÷ 8. For the Week 8 ladder: 1080p 5 273 600 bit/s → <strong>2.37 GB/h</strong>; 720p → 1.36 GB/h; 480p → <strong>0.72 GB/h</strong>; 360p → 0.40 GB/h.</p>
+<p>With <code>preferredPeakBitRateForExpensiveNetworks = 2_000_000</code>, the highest rung under the cap is 480p by either attribute (peak 1.63, average 1.60 Mbit/s). On a 2 GB/day mobile plan, an hour of video drops from more than the whole day's quota (2.37 GB) to about a third of it (0.72 GB) — <strong>3.3× less data</strong>.</p>
+<p>A cap of <strong>3.1 Mbit/s</strong> is more interesting: it is above 720p's average (3.03) but below its peak (3.13). Apple does not document which attribute the cap is compared with. Exercise E asks you to find out by experiment.</p>
+</div>
+<div class="admonition example">
+<p class="admonition-title">Worked example — what a big buffer costs when the viewer leaves</p>
+<p>Media3's default keeps up to 50 s buffered. At 1080p that is 5.27 Mbit/s × 50 s ÷ 8 ≈ <strong>33 MB</strong> downloaded but never watched if the user swipes away. With <code>preferredForwardBufferDuration = 10</code> it is ≈ <strong>6.6 MB</strong> (≈ 2 MB at 480p). Short-video apps choose small buffers for this reason; long-form apps choose large ones to survive network dips (Week 8, section 4).</p>
+</div>
+<h2 id="7-authoring-for-apple-devices">7. Authoring for Apple devices</h2>
+<p>Apple publishes the <strong>HLS Authoring Specification for Apple Devices</strong>, a numbered list of MUST and SHOULD rules. App Store review and AirPlay devices expect them, and AVPlayer is tested against them. The rules that matter for your ladder:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.13</td>
+<td>Key frames (IDRs) SHOULD be present every 2 seconds</td>
+</tr>
+<tr>
+<td>1.26 / 1.27</td>
+<td>VOD: measured average within 10 % of <code>AVERAGE-BANDWIDTH</code>; measured peak within 10 % of <code>BANDWIDTH</code> (MUST)</td>
+</tr>
+<tr>
+<td>1.30</td>
+<td>VOD: peak SHOULD be no more than 200 % of average</td>
+</tr>
+<tr>
+<td>1.32</td>
+<td>Default (first listed) variant SHOULD be ~2000 kbit/s; iOS: ~730 kbit/s on cellular</td>
+</tr>
+<tr>
+<td>6.1</td>
+<td>I-frame playlists (<code>EXT-X-I-FRAME-STREAM-INF</code>) MUST be provided for scrubbing</td>
+</tr>
+<tr>
+<td>7.5 / 7.7</td>
+<td>Target duration SHOULD be 6 s; segments MUST NOT exceed it by more than 0.5 s</td>
+</tr>
+<tr>
+<td>9.1, 9.14, 9.15</td>
+<td>Every variant MUST have <code>CODECS</code>, <code>AVERAGE-BANDWIDTH</code> and (for video) <code>FRAME-RATE</code></td>
+</tr>
+<tr>
+<td>iOS 9.21</td>
+<td>Playlists delivered over cellular MUST have a variant with peak <code>BANDWIDTH</code> ≤ 192 kbit/s</td>
+</tr>
+</tbody>
+</table>
+<p>Apple's validator, <code>mediastreamvalidator</code> (with <code>hlsreport</code> for an HTML report), runs on macOS. On Ubuntu you can check the arithmetic rules yourself — Exercise A's <code>hls_check.py</code> does exactly that. On the Week 8 ladder it reported (measured, 30 Nov 2026):</p>
+<div class="highlight"><pre><span></span><code>variant                 BANDWIDTH       peak   diff     AVG-BW    average   diff peak/avg max seg
+1920x1080 stream_0        5514416    5514416  +0.0%    5273600    5273601  +0.0%     1.05   4.00s
+1280x720 stream_1         3134336    3134336  +0.0%    3025972    3025973  +0.0%     1.04   4.00s
+854x480 stream_2          1633344    1633344  +0.0%    1598275    1598276  +0.0%     1.02   4.00s
+640x360 stream_3           900144     900144  +0.0%     878386     878386  +0.0%     1.02   4.00s
+
+first-listed (default start) variant: stream_0/index.m3u8  ~5274 kbit/s average
+Findings:
+ - 9.15 MUST: &lt;every variant&gt; has no FRAME-RATE
+ - 7.5 SHOULD: &lt;every variant&gt; TARGETDURATION is 4 s (6 s recommended)
+ - 6.1 MUST: no I-frame playlist (EXT-X-I-FRAME-STREAM-INF) for scrubbing
+ - iOS 9.21 MUST (cellular): no variant with peak BANDWIDTH &lt;= 192 kbit/s
+</code></pre></div>
+<p>Reading it: FFmpeg computes <code>BANDWIDTH</code> as the largest single-segment bitrate and <code>AVERAGE-BANDWIDTH</code> as the whole-file average, so the bandwidth rules pass by construction (and the synthetic clip is very even: peak/average 1.02–1.05; a real phone clip will be burstier). What fails is metadata and layout: <strong>no <code>FRAME-RATE</code></strong>, <strong>1080p listed first</strong> (so an iPhone starts at 5.5 Mbit/s — on Indian 4G that means a slow start), no I-frame playlist and no tiny cellular rung.</p>
+<div class="admonition warning">
+<p class="admonition-title">Pitfall — hand-edited <code>BANDWIDTH</code> values</p>
+<p>The bandwidth rules only fail when someone types the numbers by hand or re-encodes one rung without regenerating the master playlist. Under-stated <code>BANDWIDTH</code> makes <em>both</em> players choose a rung they cannot sustain (Week 8, pitfall 1). Re-run the check after every change.</p>
+</div>
+<h2 id="8-background-audio-and-picture-in-picture-basics">8. Background audio and Picture in Picture (basics)</h2>
+<ul>
+<li><strong>Background audio:</strong> set the <code>.playback</code> category (section 2) and enable <em>Signing &amp; Capabilities → Background Modes → Audio, AirPlay, and Picture in Picture</em>. Without both, iOS pauses playback when the app leaves the screen. (The Android equivalent is Week 6's <code>MediaSessionService</code>.)</li>
+<li><strong>Picture in Picture:</strong> <code>AVPlayerViewController</code> supports PiP: <code>allowsPictureInPicturePlayback</code> defaults to <code>true</code>, and <code>canStartPictureInPictureAutomaticallyFromInline</code> (iOS 14.2) starts PiP when the user goes home while video plays inline. Apple says to set the latter only for content that is the user's primary focus. For a custom <code>AVPlayerLayer</code> UI use <code>AVPictureInPictureController</code>. SwiftUI's <code>VideoPlayer</code> gives you fewer options, so the stretch exercise wraps <code>AVPlayerViewController</code> instead.</li>
+<li><strong>Lock screen and Control Center:</strong> <code>MPNowPlayingInfoCenter</code> and <code>MPRemoteCommandCenter</code> (MediaPlayer framework) — the counterpart of Media3's <code>MediaSession</code>. Not needed this week.</li>
+</ul>
+<h2 id="9-throttling-on-apple-devices">9. Throttling on Apple devices</h2>
+<table>
+<thead>
+<tr>
+<th>Setup</th>
+<th>Tool</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>iPhone or iPad</strong></td>
+<td><strong>Network Link Conditioner</strong> in <em>Settings → Developer</em></td>
+<td>The Developer menu appears once the device has been used with Xcode. Pick a built-in profile (for example LTE or 3G) or create one with your own bandwidth, latency and loss, then switch it on. Turn it <strong>off</strong> afterwards — it throttles the whole phone.</td>
+</tr>
+<tr>
+<td><strong>Mac + Simulator</strong></td>
+<td>Network Link Conditioner for macOS</td>
+<td>Installed from Apple's <em>Additional Tools for Xcode</em> download (Hardware folder). It throttles the whole Mac — and therefore the Simulator.</td>
+</tr>
+<tr>
+<td><strong>Any client, including Safari</strong></td>
+<td>Week 8's <code>throttle_server.py</code></td>
+<td>Run it on the laptop; play <code>http://&lt;laptop-ip&gt;:8000/…</code> over Wi-Fi. It throttles only your test stream, and its log shows every request.</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Path C — Apple ABR without a Mac</p>
+<p>Safari on iOS plays an <code>.m3u8</code> URL with the system's HLS engine. Start <code>throttle_server.py</code> on Ubuntu, find your laptop's address with <code>hostname -I</code>, and open <code>http://&lt;that-address&gt;:8000/master_apple.m3u8</code> in Safari on any iPhone or iPad on the same Wi-Fi (if Ubuntu's firewall is on: <code>sudo ufw allow 8000/tcp</code>). Every segment request appears in the server log with the folder name — <code>stream_2/seg_007.ts</code> means 480p. Exercise C turns that log into a rung timeline. You get no access log this way, but you see Apple's ABR decisions directly.</p>
+</div>
+<h2 id="10-mini-project-2-wrap-up-one-ladder-two-platforms">10. Mini-project 2 wrap-up: one ladder, two platforms</h2>
+<p>Mini-project 2 asks for "an HLS player with a debug overlay on both platforms: current rendition, buffer health, dropped frames, bandwidth estimate". Week 8 built the Android overlay from <code>AnalyticsListener</code>. This week's iOS overlay shows the same lines from different sources — and one line has no iOS source at all.</p>
+<figure id="fig-9-5"><img src="../figures/w09_overlay_map.svg" alt="Where each overlay line comes from on each platform. The loading rung is the gap on iOS; the server log fills it for both." loading="lazy"><figcaption><b>Figure 9.5</b> — Where each overlay line comes from on each platform. The loading rung is the gap on iOS; the server log fills it for both.</figcaption></figure>
+<p>For a fair comparison, keep everything else identical:</p>
+<ol>
+<li><strong>Same ladder and the same master playlist</strong> — use <code>master_apple.m3u8</code> from Exercise A for both apps, so both start from the same first-listed variant (Media3 ignores the order for its start rung but plays the same variants).</li>
+<li><strong>Same throttle plan</strong>, restarted for each run, e.g. <code>"0:8000,60:1500,120:4000"</code> from Week 8.</li>
+<li><strong>Same measurement points</strong> — the server log (<code>hls_requests.py</code>) gives a platform-neutral "loading" view; each app's overlay log gives its "playing" view.</li>
+<li><strong>Same report table</strong> (Exercise D), so you can write one paragraph per difference.</li>
+</ol>
+<p>What you should expect to find, from sections 3–6: different start rungs (Media3 from its initial estimate, AVPlayer from the first-listed variant), different down-switch timing (Media3's 25 s rule vs Apple's unpublished one), different buffer targets, and different ways of counting stalls and dropped frames. None of these is "a bug" — they are design choices you can now see and explain.</p>
+<h2 id="11-hands-on-exercises">11. Hands-on exercises</h2>
+<h3 id="exercise-a-check-your-ladder-against-apples-rules-linux-all-paths">Exercise A — Check your ladder against Apple's rules (Linux; all paths)</h3>
+<p>Goal: find and fix what an iPhone dislikes about your Week 8 ladder.</p>
+<ol>
+<li>
+<p>Save this as <code>~/abr/hls_check.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Check an HLS VOD ladder against a few rules of Apple's HLS Authoring Specification.</span>
+<span class="sd">   python3 hls_check.py path/to/master.m3u8</span>
+<span class="sd">Peak = largest single-segment bitrate (bytes x 8 / EXTINF), the way FFmpeg computes BANDWIDTH.</span>
+<span class="sd">Apple's own mediastreamvalidator (macOS) is the official tool; this is a quick Linux approximation."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">re</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>
+
+<span class="n">master</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+<span class="n">base</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">abspath</span><span class="p">(</span><span class="n">master</span><span class="p">))</span>
+<span class="n">lines</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">master</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">attrs</span><span class="p">(</span><span class="n">tag</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">((</span><span class="n">k</span><span class="p">,</span> <span class="n">v</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s1">'"'</span><span class="p">))</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s1">'([A-Z0-9-]+)=("[^"]*"|[^,]*)'</span><span class="p">,</span> <span class="n">tag</span><span class="p">))</span>
+
+<span class="n">variants</span> <span class="o">=</span> <span class="p">[(</span><span class="n">attrs</span><span class="p">(</span><span class="n">l</span><span class="p">),</span> <span class="n">lines</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">l</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span> <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#EXT-X-STREAM-INF:"</span><span class="p">)]</span>
+<span class="n">problems</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'variant'</span><span class="si">:</span><span class="s2">&lt;22</span><span class="si">}{</span><span class="s1">'BANDWIDTH'</span><span class="si">:</span><span class="s2">&gt;11</span><span class="si">}{</span><span class="s1">'peak'</span><span class="si">:</span><span class="s2">&gt;11</span><span class="si">}{</span><span class="s1">'diff'</span><span class="si">:</span><span class="s2">&gt;7</span><span class="si">}{</span><span class="s1">'AVG-BW'</span><span class="si">:</span><span class="s2">&gt;11</span><span class="si">}{</span><span class="s1">'average'</span><span class="si">:</span><span class="s2">&gt;11</span><span class="si">}{</span><span class="s1">'diff'</span><span class="si">:</span><span class="s2">&gt;7</span><span class="si">}{</span><span class="s1">'peak/avg'</span><span class="si">:</span><span class="s2">&gt;9</span><span class="si">}{</span><span class="s1">'max seg'</span><span class="si">:</span><span class="s2">&gt;8</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">uri</span> <span class="ow">in</span> <span class="n">variants</span><span class="p">:</span>
+    <span class="n">pl</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">base</span><span class="p">,</span> <span class="n">uri</span><span class="p">)</span>
+    <span class="n">durs</span><span class="p">,</span> <span class="n">sizes</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">pl</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+    <span class="n">target</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">next</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">text</span> <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#EXT-X-TARGETDURATION"</span><span class="p">)))</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">l</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">text</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#EXTINF:"</span><span class="p">):</span>
+            <span class="n">durs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">l</span><span class="p">[</span><span class="mi">8</span><span class="p">:]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)[</span><span class="mi">0</span><span class="p">]))</span>
+            <span class="n">sizes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">getsize</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">pl</span><span class="p">),</span> <span class="n">text</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">())))</span>
+    <span class="n">peak</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">s</span> <span class="o">*</span> <span class="mi">8</span> <span class="o">/</span> <span class="n">d</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">sizes</span><span class="p">,</span> <span class="n">durs</span><span class="p">))</span>
+    <span class="n">avg</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">sizes</span><span class="p">)</span> <span class="o">*</span> <span class="mi">8</span> <span class="o">/</span> <span class="nb">sum</span><span class="p">(</span><span class="n">durs</span><span class="p">)</span>
+    <span class="n">bw</span><span class="p">,</span> <span class="n">abw</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="s2">"BANDWIDTH"</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"AVERAGE-BANDWIDTH"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+    <span class="n">dp</span><span class="p">,</span> <span class="n">da</span> <span class="o">=</span> <span class="p">(</span><span class="n">peak</span> <span class="o">-</span> <span class="n">bw</span><span class="p">)</span> <span class="o">/</span> <span class="n">bw</span> <span class="o">*</span> <span class="mi">100</span><span class="p">,</span> <span class="p">((</span><span class="n">avg</span> <span class="o">-</span> <span class="n">abw</span><span class="p">)</span> <span class="o">/</span> <span class="n">abw</span> <span class="o">*</span> <span class="mi">100</span> <span class="k">if</span> <span class="n">abw</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'RESOLUTION'</span><span class="p">,</span><span class="w"> </span><span class="s1">'?'</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">uri</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">:</span><span class="s2">&lt;22</span><span class="si">}{</span><span class="n">bw</span><span class="si">:</span><span class="s2">&gt;11</span><span class="si">}{</span><span class="n">peak</span><span class="si">:</span><span class="s2">&gt;11.0f</span><span class="si">}{</span><span class="n">dp</span><span class="si">:</span><span class="s2">&gt;+6.1f</span><span class="si">}</span><span class="s2">%</span><span class="si">{</span><span class="n">abw</span><span class="si">:</span><span class="s2">&gt;11</span><span class="si">}{</span><span class="n">avg</span><span class="si">:</span><span class="s2">&gt;11.0f</span><span class="si">}{</span><span class="n">da</span><span class="si">:</span><span class="s2">&gt;+6.1f</span><span class="si">}</span><span class="s2">%</span><span class="si">{</span><span class="n">peak</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">avg</span><span class="si">:</span><span class="s2">&gt;9.2f</span><span class="si">}{</span><span class="nb">max</span><span class="p">(</span><span class="n">durs</span><span class="p">)</span><span class="si">:</span><span class="s2">&gt;7.2f</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">dp</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">10</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"1.27 MUST: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> peak is </span><span class="si">{</span><span class="n">dp</span><span class="si">:</span><span class="s2">+.1f</span><span class="si">}</span><span class="s2">% from BANDWIDTH (limit ±10%)"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">abw</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"9.14 MUST: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> has no AVERAGE-BANDWIDTH"</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="nb">abs</span><span class="p">(</span><span class="n">da</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">10</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"1.26 MUST: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> average is </span><span class="si">{</span><span class="n">da</span><span class="si">:</span><span class="s2">+.1f</span><span class="si">}</span><span class="s2">% from AVERAGE-BANDWIDTH (limit ±10%)"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">peak</span> <span class="o">/</span> <span class="n">avg</span> <span class="o">&gt;</span> <span class="mi">2</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"1.30 SHOULD: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> peak is more than 200% of average"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="s2">"CODECS"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">a</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"9.1 MUST: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> has no CODECS"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="s2">"RESOLUTION"</span> <span class="ow">in</span> <span class="n">a</span> <span class="ow">and</span> <span class="s2">"FRAME-RATE"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">a</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"9.15 MUST: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> has no FRAME-RATE"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">max</span><span class="p">(</span><span class="n">durs</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">target</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"7.7 MUST: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> has a segment longer than TARGETDURATION + 0.5 s"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">target</span> <span class="o">!=</span> <span class="mi">6</span><span class="p">:</span> <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"7.5 SHOULD: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> TARGETDURATION is </span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2"> s (6 s recommended)"</span><span class="p">)</span>
+<span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">l</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#EXT-X-I-FRAME-STREAM-INF"</span><span class="p">)</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">):</span>
+    <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"6.1 MUST: no I-frame playlist (EXT-X-I-FRAME-STREAM-INF) for scrubbing"</span><span class="p">)</span>
+<span class="n">first</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">variants</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"AVERAGE-BANDWIDTH"</span><span class="p">,</span> <span class="n">variants</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">"BANDWIDTH"</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">first-listed (default start) variant: </span><span class="si">{</span><span class="n">variants</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span><span class="si">}</span><span class="s2">  ~</span><span class="si">{</span><span class="n">first</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">1000</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> kbit/s average "</span>
+      <span class="s2">"(spec 1.32: ~2000 kbit/s on Wi-Fi; iOS 1.32b: ~730 kbit/s on cellular)"</span><span class="p">)</span>
+<span class="k">if</span> <span class="nb">min</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="s2">"BANDWIDTH"</span><span class="p">])</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">variants</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">192_000</span><span class="p">:</span>
+    <span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"iOS 9.21 MUST (cellular): no variant with peak BANDWIDTH &lt;= 192 kbit/s"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"Findings:"</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="s2">" - "</span> <span class="o">+</span> <span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">problems</span><span class="p">])</span> <span class="k">if</span> <span class="n">problems</span> <span class="k">else</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">No findings."</span><span class="p">)</span>
+</code></pre></div>
+</li>
+<li>
+<p>Run it on your phone-clip ladder: <code>cd ~/abr/ladder &amp;&amp; python3 ../hls_check.py master.m3u8</code>. Compare with section 7. Your real clip will have a larger peak/average ratio than the synthetic one — note it in your notebook.</p>
+</li>
+<li>
+<p>Fix the metadata and the start variant without re-encoding. Save as <code>~/abr/hls_fix_master.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Write an Apple-friendlier copy of an FFmpeg multivariant playlist:</span>
+<span class="sd">   adds FRAME-RATE to every variant and lists first the variant whose AVERAGE-BANDWIDTH is closest</span>
+<span class="sd">   to a target (spec 1.32: ~2000 kbit/s on Wi-Fi, iOS 1.32b: ~730 kbit/s on cellular).</span>
+<span class="sd">   python3 hls_fix_master.py master.m3u8 24 2000 &gt; master_apple.m3u8"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>
+
+<span class="n">src</span><span class="p">,</span> <span class="n">fps</span><span class="p">,</span> <span class="n">target</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="nb">float</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">3</span><span class="p">])</span> <span class="o">*</span> <span class="mi">1000</span>
+<span class="n">lines</span> <span class="o">=</span> <span class="nb">open</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+<span class="n">head</span><span class="p">,</span> <span class="n">variants</span><span class="p">,</span> <span class="n">i</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="mi">0</span>
+<span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">lines</span><span class="p">):</span>
+    <span class="n">l</span> <span class="o">=</span> <span class="n">lines</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#EXT-X-STREAM-INF:"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="s2">"FRAME-RATE="</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">l</span><span class="p">:</span>
+            <span class="n">l</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">",FRAME-RATE=</span><span class="si">{</span><span class="n">fps</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">variants</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">l</span><span class="p">,</span> <span class="n">lines</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]));</span> <span class="n">i</span> <span class="o">+=</span> <span class="mi">2</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span> <span class="n">head</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">l</span><span class="p">)</span>
+        <span class="n">i</span> <span class="o">+=</span> <span class="mi">1</span>
+<span class="n">avg</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"AVERAGE-BANDWIDTH=(\d+)"</span><span class="p">,</span> <span class="n">v</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<span class="n">first</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">variants</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">v</span><span class="p">:</span> <span class="nb">abs</span><span class="p">(</span><span class="n">avg</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">-</span> <span class="n">target</span><span class="p">))</span>
+<span class="n">ordered</span> <span class="o">=</span> <span class="p">[</span><span class="n">first</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">variants</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">first</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">head</span> <span class="o">+</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">ordered</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">v</span><span class="p">]))</span>
+</code></pre></div>
+<p>Run <code>python3 ../hls_fix_master.py master.m3u8 30 2000 &gt; master_apple.m3u8</code> (use your clip's frame rate — 30 for most phone clips, 24 for the Week 8 synthetic clip) and re-check. On the Week 8 ladder the <code>FRAME-RATE</code> findings disappeared and 480p (≈ 1598 kbit/s average) moved to the top. The remaining findings — 4 s segments, no I-frame playlist, no ≤ 192 kbit/s rung — need a new encode; write down how you would change Week 8's FFmpeg command (<code>-hls_time 6</code>, an extra low rung) but do not spend time on it now.</p>
+</li>
+</ol>
+<h3 id="exercise-b-mini-project-2-ios-the-debug-overlay-paths-a-and-b">Exercise B — Mini-project 2 (iOS): the debug overlay (paths A and B)</h3>
+<p>Start a new Xcode project: <em>iOS → App</em>, interface <strong>SwiftUI</strong>, name <code>HLSDebug</code>. Set the deployment target to iOS 17 or later.</p>
+<ol>
+<li><strong>Info and capabilities.</strong> In the target's <em>Info</em> tab add <em>App Transport Security Settings → Allows Local Networking = YES</em> and <em>Privacy – Local Network Usage Description</em> ("Plays test streams from my laptop"). In <em>Signing &amp; Capabilities</em> add <em>Background Modes → Audio, AirPlay, and Picture in Picture</em>.</li>
+<li>
+<p><strong>The stats object.</strong> Add <code>PlayerStats.swift</code>. It owns the player, listens with Combine, and prints one comma-separated <code>AVABR</code> line per event plus a <code>tick</code> line every 0.5 s — the iOS twin of Week 8's <code>ABR</code> log:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">import</span><span class="w"> </span><span class="nc">AVFoundation</span>
+<span class="kd">import</span><span class="w"> </span><span class="nc">Combine</span>
+
+<span class="kr">final</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">PlayerStats</span><span class="p">:</span><span class="w"> </span><span class="n">ObservableObject</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="nv">player</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayer</span>
+<span class="w">    </span><span class="p">@</span><span class="n">Published</span><span class="w"> </span><span class="kd">private</span><span class="p">(</span><span class="kr">set</span><span class="p">)</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">lines</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="nb">String</span><span class="p">]</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span><span class="s">"starting…"</span><span class="p">]</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">bag</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">Set</span><span class="p">&lt;</span><span class="n">AnyCancellable</span><span class="p">&gt;()</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">lastIndicated</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="o">-</span><span class="mf">1.0</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">switches</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nv">t0</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">Date</span><span class="p">()</span>
+
+<span class="w">    </span><span class="kd">init</span><span class="p">(</span><span class="n">url</span><span class="p">:</span><span class="w"> </span><span class="n">URL</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">item</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="bp">AVPlayerItem</span><span class="p">(</span><span class="n">url</span><span class="p">:</span><span class="w"> </span><span class="n">url</span><span class="p">)</span>
+<span class="w">        </span><span class="c1">// item.preferredPeakBitRate = 2_000_000      // Exercise E: data saver</span>
+<span class="w">        </span><span class="n">player</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="bp">AVPlayer</span><span class="p">(</span><span class="n">playerItem</span><span class="p">:</span><span class="w"> </span><span class="n">item</span><span class="p">)</span>
+
+<span class="w">        </span><span class="n">item</span><span class="p">.</span><span class="n">publisher</span><span class="p">(</span><span class="k">for</span><span class="p">:</span><span class="w"> </span><span class="err">\</span><span class="p">.</span><span class="n">status</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">receive</span><span class="p">(</span><span class="n">on</span><span class="p">:</span><span class="w"> </span><span class="n">DispatchQueue</span><span class="p">.</span><span class="n">main</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">sink</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">[</span><span class="kr">weak</span><span class="w"> </span><span class="kc">self</span><span class="p">]</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="kc">self</span><span class="p">?.</span><span class="n">log</span><span class="p">(</span><span class="s">"status"</span><span class="p">,</span><span class="w"> </span><span class="kc">Self</span><span class="p">.</span><span class="n">name</span><span class="p">(</span><span class="n">s</span><span class="p">))</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="k">in</span><span class="p">:</span><span class="w"> </span><span class="p">&amp;</span><span class="n">bag</span><span class="p">)</span>
+<span class="w">        </span><span class="n">player</span><span class="p">.</span><span class="n">publisher</span><span class="p">(</span><span class="k">for</span><span class="p">:</span><span class="w"> </span><span class="err">\</span><span class="p">.</span><span class="n">timeControlStatus</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">receive</span><span class="p">(</span><span class="n">on</span><span class="p">:</span><span class="w"> </span><span class="n">DispatchQueue</span><span class="p">.</span><span class="n">main</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">sink</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">[</span><span class="kr">weak</span><span class="w"> </span><span class="kc">self</span><span class="p">]</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="k">in</span>
+<span class="w">                </span><span class="k">guard</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nv">self</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="p">}</span>
+<span class="w">                </span><span class="kc">self</span><span class="p">.</span><span class="n">log</span><span class="p">(</span><span class="s">"tcs"</span><span class="p">,</span><span class="w"> </span><span class="kc">Self</span><span class="p">.</span><span class="n">name</span><span class="p">(</span><span class="n">s</span><span class="p">),</span><span class="w"> </span><span class="kc">self</span><span class="p">.</span><span class="n">player</span><span class="p">.</span><span class="n">reasonForWaitingToPlay</span><span class="p">?.</span><span class="n">rawValue</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="s">"-"</span><span class="p">)</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="k">in</span><span class="p">:</span><span class="w"> </span><span class="p">&amp;</span><span class="n">bag</span><span class="p">)</span>
+<span class="w">        </span><span class="n">NotificationCenter</span><span class="p">.</span><span class="k">default</span><span class="p">.</span><span class="n">publisher</span><span class="p">(</span><span class="k">for</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayerItem</span><span class="p">.</span><span class="n">newAccessLogEntryNotification</span><span class="p">,</span><span class="w"> </span><span class="n">object</span><span class="p">:</span><span class="w"> </span><span class="n">item</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">receive</span><span class="p">(</span><span class="n">on</span><span class="p">:</span><span class="w"> </span><span class="n">DispatchQueue</span><span class="p">.</span><span class="n">main</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">sink</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">[</span><span class="kr">weak</span><span class="w"> </span><span class="kc">self</span><span class="p">]</span><span class="w"> </span><span class="kc">_</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="kc">self</span><span class="p">?.</span><span class="n">accessLogChanged</span><span class="p">(</span><span class="n">item</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="k">in</span><span class="p">:</span><span class="w"> </span><span class="p">&amp;</span><span class="n">bag</span><span class="p">)</span>
+<span class="w">        </span><span class="n">NotificationCenter</span><span class="p">.</span><span class="k">default</span><span class="p">.</span><span class="n">publisher</span><span class="p">(</span><span class="k">for</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayerItem</span><span class="p">.</span><span class="n">newErrorLogEntryNotification</span><span class="p">,</span><span class="w"> </span><span class="n">object</span><span class="p">:</span><span class="w"> </span><span class="n">item</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">receive</span><span class="p">(</span><span class="n">on</span><span class="p">:</span><span class="w"> </span><span class="n">DispatchQueue</span><span class="p">.</span><span class="n">main</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">sink</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">[</span><span class="kr">weak</span><span class="w"> </span><span class="kc">self</span><span class="p">]</span><span class="w"> </span><span class="kc">_</span><span class="w"> </span><span class="k">in</span>
+<span class="w">                </span><span class="k">guard</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">item</span><span class="p">.</span><span class="n">errorLog</span><span class="p">()?.</span><span class="n">events</span><span class="p">.</span><span class="bp">last</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="p">}</span>
+<span class="w">                </span><span class="kc">self</span><span class="p">?.</span><span class="n">log</span><span class="p">(</span><span class="s">"error"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="n">e</span><span class="p">.</span><span class="n">errorStatusCode</span><span class="si">)</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="n">errorDomain</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="n">uri</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="s">"-"</span><span class="p">)</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="k">in</span><span class="p">:</span><span class="w"> </span><span class="p">&amp;</span><span class="n">bag</span><span class="p">)</span>
+<span class="w">        </span><span class="n">NotificationCenter</span><span class="p">.</span><span class="k">default</span><span class="p">.</span><span class="n">publisher</span><span class="p">(</span><span class="k">for</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayerItem</span><span class="p">.</span><span class="n">playbackStalledNotification</span><span class="p">,</span><span class="w"> </span><span class="n">object</span><span class="p">:</span><span class="w"> </span><span class="n">item</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">receive</span><span class="p">(</span><span class="n">on</span><span class="p">:</span><span class="w"> </span><span class="n">DispatchQueue</span><span class="p">.</span><span class="n">main</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">sink</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">[</span><span class="kr">weak</span><span class="w"> </span><span class="kc">self</span><span class="p">]</span><span class="w"> </span><span class="kc">_</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="kc">self</span><span class="p">?.</span><span class="n">log</span><span class="p">(</span><span class="s">"stall"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="k">in</span><span class="p">:</span><span class="w"> </span><span class="p">&amp;</span><span class="n">bag</span><span class="p">)</span>
+<span class="w">        </span><span class="n">Timer</span><span class="p">.</span><span class="n">publish</span><span class="p">(</span><span class="n">every</span><span class="p">:</span><span class="w"> </span><span class="mf">0.5</span><span class="p">,</span><span class="w"> </span><span class="n">on</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">main</span><span class="p">,</span><span class="w"> </span><span class="k">in</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">common</span><span class="p">).</span><span class="n">autoconnect</span><span class="p">()</span>
+<span class="w">            </span><span class="p">.</span><span class="n">sink</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">[</span><span class="kr">weak</span><span class="w"> </span><span class="kc">self</span><span class="p">]</span><span class="w"> </span><span class="kc">_</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="kc">self</span><span class="p">?.</span><span class="n">render</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">store</span><span class="p">(</span><span class="k">in</span><span class="p">:</span><span class="w"> </span><span class="p">&amp;</span><span class="n">bag</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">func</span><span class="w"> </span><span class="nf">accessLogChanged</span><span class="p">(</span><span class="kc">_</span><span class="w"> </span><span class="n">item</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayerItem</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">guard</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">item</span><span class="p">.</span><span class="n">accessLog</span><span class="p">()?.</span><span class="n">events</span><span class="p">.</span><span class="bp">last</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="n">indicatedBitrate</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<span class="w">              </span><span class="n">e</span><span class="p">.</span><span class="n">indicatedBitrate</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">lastIndicated</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="n">lastIndicated</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">switches</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">lastIndicated</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="n">indicatedBitrate</span>
+<span class="w">        </span><span class="n">log</span><span class="p">(</span><span class="s">"variant"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">e</span><span class="p">.</span><span class="n">indicatedBitrate</span><span class="si">))</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">e</span><span class="p">.</span><span class="n">switchBitrate</span><span class="si">))</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="p">.</span><span class="n">uri</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="s">"-"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">func</span><span class="w"> </span><span class="nf">render</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">guard</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nv">item</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">player</span><span class="p">.</span><span class="n">currentItem</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">now</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">item</span><span class="p">.</span><span class="n">currentTime</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">ahead</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">item</span><span class="p">.</span><span class="n">loadedTimeRanges</span><span class="p">.</span><span class="bp">map</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">$0</span><span class="p">.</span><span class="n">timeRangeValue</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="bp">first</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">$0</span><span class="p">.</span><span class="n">containsTime</span><span class="p">(</span><span class="n">now</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="bp">map</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">$0</span><span class="p">.</span><span class="n">end</span><span class="p">.</span><span class="n">seconds</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">now</span><span class="p">.</span><span class="n">seconds</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">events</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">item</span><span class="p">.</span><span class="n">accessLog</span><span class="p">()?.</span><span class="n">events</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="p">[]</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">e</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">events</span><span class="p">.</span><span class="bp">last</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">stalls</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">events</span><span class="p">.</span><span class="bp">reduce</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">$0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="bp">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">$1</span><span class="p">.</span><span class="n">numberOfStalls</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">dropped</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">events</span><span class="p">.</span><span class="bp">reduce</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nv">$0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="bp">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nv">$1</span><span class="p">.</span><span class="n">numberOfDroppedVideoFrames</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">size</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">item</span><span class="p">.</span><span class="n">presentationSize</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">tcs</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">Self</span><span class="p">.</span><span class="n">name</span><span class="p">(</span><span class="n">player</span><span class="p">.</span><span class="n">timeControlStatus</span><span class="p">)</span>
+<span class="w">        </span><span class="n">lines</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span>
+<span class="w">            </span><span class="s">"playing  </span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">size</span><span class="p">.</span><span class="n">width</span><span class="si">))</span><span class="s">×</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">size</span><span class="p">.</span><span class="n">height</span><span class="si">))</span><span class="s">  indicated </span><span class="si">\(</span><span class="n">mbps</span><span class="si">(</span><span class="n">e</span><span class="p">?.</span><span class="n">indicatedBitrate</span><span class="si">))</span><span class="s">"</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"observed </span><span class="si">\(</span><span class="n">mbps</span><span class="si">(</span><span class="n">e</span><span class="p">?.</span><span class="n">observedBitrate</span><span class="si">))</span><span class="s">   switch </span><span class="si">\(</span><span class="n">mbps</span><span class="si">(</span><span class="n">e</span><span class="p">?.</span><span class="n">switchBitrate</span><span class="si">))</span><span class="s">"</span><span class="p">,</span>
+<span class="w">            </span><span class="nb">String</span><span class="p">(</span><span class="n">format</span><span class="p">:</span><span class="w"> </span><span class="s">"buffer   %.1f s   "</span><span class="p">,</span><span class="w"> </span><span class="n">ahead</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">tcs</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"stalls </span><span class="si">\(</span><span class="n">stalls</span><span class="si">)</span><span class="s">   dropped </span><span class="si">\(</span><span class="n">dropped</span><span class="si">)</span><span class="s">   switches </span><span class="si">\(</span><span class="n">switches</span><span class="si">)</span><span class="s">"</span><span class="p">,</span>
+<span class="w">        </span><span class="p">]</span>
+<span class="w">        </span><span class="n">log</span><span class="p">(</span><span class="s">"tick"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">size</span><span class="p">.</span><span class="n">width</span><span class="si">))</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">size</span><span class="p">.</span><span class="n">height</span><span class="si">))</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">e</span><span class="p">?.</span><span class="n">indicatedBitrate</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="si">))</span><span class="s">"</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"</span><span class="si">\(</span><span class="nb">Int</span><span class="si">(</span><span class="n">e</span><span class="p">?.</span><span class="n">observedBitrate</span><span class="w"> </span><span class="p">??</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="si">))</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="nb">String</span><span class="p">(</span><span class="n">format</span><span class="p">:</span><span class="w"> </span><span class="s">"%.1f"</span><span class="p">,</span><span class="w"> </span><span class="n">ahead</span><span class="p">),</span><span class="w"> </span><span class="n">tcs</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="n">stalls</span><span class="si">)</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="n">dropped</span><span class="si">)</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">func</span><span class="w"> </span><span class="nf">mbps</span><span class="p">(</span><span class="kc">_</span><span class="w"> </span><span class="n">bps</span><span class="p">:</span><span class="w"> </span><span class="nb">Double</span><span class="p">?)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">String</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">guard</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nv">b</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">bps</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"–"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="nb">String</span><span class="p">(</span><span class="n">format</span><span class="p">:</span><span class="w"> </span><span class="s">"%.2f Mbit/s"</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mf">1e6</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">func</span><span class="w"> </span><span class="nf">log</span><span class="p">(</span><span class="kc">_</span><span class="w"> </span><span class="n">fields</span><span class="p">:</span><span class="w"> </span><span class="nb">String</span><span class="p">...)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">ms</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="nb">Int</span><span class="p">(</span><span class="n">Date</span><span class="p">().</span><span class="n">timeIntervalSince</span><span class="p">(</span><span class="n">t0</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">1000</span><span class="p">)</span>
+<span class="w">        </span><span class="bp">print</span><span class="p">(([</span><span class="s">"AVABR"</span><span class="p">,</span><span class="w"> </span><span class="s">"</span><span class="si">\(</span><span class="n">ms</span><span class="si">)</span><span class="s">"</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">fields</span><span class="p">).</span><span class="n">joined</span><span class="p">(</span><span class="n">separator</span><span class="p">:</span><span class="w"> </span><span class="s">","</span><span class="p">))</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">static</span><span class="w"> </span><span class="kd">func</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="kc">_</span><span class="w"> </span><span class="n">s</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayerItem</span><span class="p">.</span><span class="n">Status</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">String</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">switch</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="p">.</span><span class="n">readyToPlay</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"readyToPlay"</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="p">.</span><span class="n">failed</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"failed"</span>
+<span class="w">        </span><span class="k">default</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"unknown"</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">static</span><span class="w"> </span><span class="kd">func</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="kc">_</span><span class="w"> </span><span class="n">s</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayer</span><span class="p">.</span><span class="n">TimeControlStatus</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">String</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">switch</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="p">.</span><span class="n">playing</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"playing"</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="p">.</span><span class="n">paused</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"paused"</span>
+<span class="w">        </span><span class="k">case</span><span class="w"> </span><span class="p">.</span><span class="n">waitingToPlayAtSpecifiedRate</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"waiting"</span>
+<span class="w">        </span><span class="p">@</span><span class="n">unknown</span><span class="w"> </span><span class="k">default</span><span class="p">:</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"?"</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Notice the design: stalls and dropped frames are <strong>summed over all events</strong> (section 5); the buffer is the end of the loaded range that contains the playhead minus the playhead; and the display runs on a wall-clock <code>Timer</code>, so it keeps updating during a stall (section 4).</p>
+</li>
+<li>
+<p><strong>The screen and the app.</strong> Replace <code>ContentView.swift</code> and the <code>App</code> file:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">import</span><span class="w"> </span><span class="nc">SwiftUI</span>
+<span class="kd">import</span><span class="w"> </span><span class="nc">AVKit</span>
+<span class="kd">import</span><span class="w"> </span><span class="nc">AVFoundation</span>
+
+<span class="kd">struct</span><span class="w"> </span><span class="nc">ContentView</span><span class="p">:</span><span class="w"> </span><span class="n">View</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// Simulator: 127.0.0.1 is the Mac. Real iPhone: use the laptop's Wi-Fi address.</span>
+<span class="w">    </span><span class="p">@</span><span class="n">StateObject</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">stats</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">PlayerStats</span><span class="p">(</span><span class="n">url</span><span class="p">:</span><span class="w"> </span><span class="n">URL</span><span class="p">(</span><span class="n">string</span><span class="p">:</span><span class="w"> </span><span class="s">"http://127.0.0.1:8000/master_apple.m3u8"</span><span class="p">)</span><span class="o">!</span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">var</span><span class="w"> </span><span class="nv">body</span><span class="p">:</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="n">View</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">VideoPlayer</span><span class="p">(</span><span class="n">player</span><span class="p">:</span><span class="w"> </span><span class="n">stats</span><span class="p">.</span><span class="n">player</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="n">overlay</span><span class="p">(</span><span class="n">alignment</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">topLeading</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">VStack</span><span class="p">(</span><span class="n">alignment</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">leading</span><span class="p">,</span><span class="w"> </span><span class="n">spacing</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="n">ForEach</span><span class="p">(</span><span class="n">stats</span><span class="p">.</span><span class="n">lines</span><span class="p">,</span><span class="w"> </span><span class="n">id</span><span class="p">:</span><span class="w"> </span><span class="err">\</span><span class="p">.</span><span class="kc">self</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">Text</span><span class="p">(</span><span class="nv">$0</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">                </span><span class="p">}</span>
+<span class="w">                </span><span class="p">.</span><span class="n">font</span><span class="p">(.</span><span class="n">system</span><span class="p">(</span><span class="n">size</span><span class="p">:</span><span class="w"> </span><span class="mi">11</span><span class="p">,</span><span class="w"> </span><span class="n">design</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">monospaced</span><span class="p">))</span>
+<span class="w">                </span><span class="p">.</span><span class="n">foregroundStyle</span><span class="p">(</span><span class="n">Color</span><span class="p">(</span><span class="n">red</span><span class="p">:</span><span class="w"> </span><span class="mf">0.65</span><span class="p">,</span><span class="w"> </span><span class="n">green</span><span class="p">:</span><span class="w"> </span><span class="mf">0.95</span><span class="p">,</span><span class="w"> </span><span class="n">blue</span><span class="p">:</span><span class="w"> </span><span class="mf">0.82</span><span class="p">))</span>
+<span class="w">                </span><span class="p">.</span><span class="n">padding</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+<span class="w">                </span><span class="p">.</span><span class="n">background</span><span class="p">(</span><span class="n">Color</span><span class="p">.</span><span class="n">black</span><span class="p">.</span><span class="n">opacity</span><span class="p">(</span><span class="mf">0.6</span><span class="p">))</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">onAppear</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">stats</span><span class="p">.</span><span class="n">player</span><span class="p">.</span><span class="n">play</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="p">.</span><span class="n">onDisappear</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">stats</span><span class="p">.</span><span class="n">player</span><span class="p">.</span><span class="n">pause</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="p">@</span><span class="n">main</span>
+<span class="kd">struct</span><span class="w"> </span><span class="nc">HLSDebugApp</span><span class="p">:</span><span class="w"> </span><span class="n">App</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">init</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">try</span><span class="p">?</span><span class="w"> </span><span class="bp">AVAudioSession</span><span class="p">.</span><span class="n">sharedInstance</span><span class="p">().</span><span class="n">setCategory</span><span class="p">(.</span><span class="n">playback</span><span class="p">,</span><span class="w"> </span><span class="n">mode</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">moviePlayback</span><span class="p">)</span>
+<span class="w">        </span><span class="k">try</span><span class="p">?</span><span class="w"> </span><span class="bp">AVAudioSession</span><span class="p">.</span><span class="n">sharedInstance</span><span class="p">().</span><span class="n">setActive</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="kd">var</span><span class="w"> </span><span class="nv">body</span><span class="p">:</span><span class="w"> </span><span class="n">some</span><span class="w"> </span><span class="n">Scene</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">WindowGroup</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">ContentView</span><span class="p">()</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+</li>
+<li>
+<p><strong>First run, no throttling.</strong> Serve the ladder (<code>cd ~/abr/ladder &amp;&amp; python3 -m http.server 8000</code> on the Mac, or on the Ubuntu laptop with the iPhone/Mac pointing at its address) and run. Check: which variant appears first in the <code>variant</code> line? Does <code>tcs</code> go <code>waiting</code> → <code>playing</code>, and how long did start-up take? Does the overlay's buffer grow, and to roughly how many seconds does it settle (that is the system's choice of forward buffer)?</p>
+</li>
+</ol>
+<div class="admonition tip">
+<p class="admonition-title">If Xcode complains about concurrency</p>
+<p>Newer Xcode versions turn on stricter Swift concurrency checking. The code above delivers every callback on the main queue, so warnings here are about the checker, not about the media APIs. If errors block you, set <em>Build Settings → Swift Language Version</em> to Swift 5 for this learning project.</p>
+</div>
+<h3 id="exercise-c-throttle-and-watch-apples-abr-paths-a-b-c">Exercise C — Throttle and watch Apple's ABR (paths A, B, C)</h3>
+<ol>
+<li>
+<p>Start Week 8's throttle server with the same plan as last week, logging to a file:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>~/abr/ladder<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>python3<span class="w"> </span>../throttle_server.py<span class="w"> </span><span class="m">8000</span><span class="w"> </span><span class="s2">"0:8000,60:1500,120:4000"</span><span class="w"> </span><span class="m">2</span>&gt;<span class="w"> </span>ios_server.log
+</code></pre></div>
+</li>
+<li>
+<p>Play <code>master_apple.m3u8</code> on the Apple side — your app (paths A/B) or Safari (path C) — for about 3 minutes from a fresh start. In the app, copy the Xcode console into <code>~/abr/avabr.log</code>. Alternatively use the Network Link Conditioner with a custom profile instead of the server's plan and switch profiles by hand at 60 s and 120 s.</p>
+</li>
+<li>
+<p>Turn the server log into a rung timeline. Save as <code>~/abr/hls_requests.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Turn the Week 8 throttle_server.py log into a per-segment rung timeline - works for ANY client</span>
+<span class="sd">   (Media3, AVPlayer, Safari), because it only looks at what was requested.</span>
+<span class="sd">   python3 ../throttle_server.py 8000 "0:8000,60:1500,120:4000" 2&gt; server.log</span>
+<span class="sd">   python3 hls_requests.py server.log master.m3u8"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>
+
+<span class="n">log</span><span class="p">,</span> <span class="n">master</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+<span class="n">names</span><span class="p">,</span> <span class="n">lines</span> <span class="o">=</span> <span class="p">{},</span> <span class="nb">open</span><span class="p">(</span><span class="n">master</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()</span>
+<span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">l</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">lines</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#EXT-X-STREAM-INF:"</span><span class="p">):</span>
+        <span class="n">res</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"RESOLUTION=\d+x(\d+)"</span><span class="p">,</span> <span class="n">l</span><span class="p">)</span>
+        <span class="n">names</span><span class="p">[</span><span class="n">lines</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"p"</span><span class="p">)</span> <span class="k">if</span> <span class="n">res</span> <span class="k">else</span> <span class="n">lines</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
+
+<span class="n">reqs</span> <span class="o">=</span> <span class="p">[]</span>   <span class="c1"># (t, kbit/s, folder, file)</span>
+<span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="nb">open</span><span class="p">(</span><span class="n">log</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">):</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\s*([\d.]+) s\s+(\d+) kbit/s\s+</span><span class="se">\"</span><span class="s2">GET /(?:(\w+)/)?([^ ?</span><span class="se">\"</span><span class="s2">]+)"</span><span class="p">,</span> <span class="n">l</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">m</span><span class="p">:</span>
+        <span class="n">reqs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="nb">float</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)),</span> <span class="nb">int</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">)),</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">4</span><span class="p">)))</span>
+
+<span class="n">segs</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">reqs</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">endswith</span><span class="p">((</span><span class="s2">".ts"</span><span class="p">,</span> <span class="s2">".m4s"</span><span class="p">,</span> <span class="s2">".mp4"</span><span class="p">,</span> <span class="s2">".aac"</span><span class="p">))]</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"requests </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">reqs</span><span class="p">)</span><span class="si">}</span><span class="s2">, playlists </span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s1">'.m3u8'</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">r</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">reqs</span><span class="p">)</span><span class="si">}</span><span class="s2">, segments </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">segs</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">runs</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">segs</span><span class="p">:</span>
+    <span class="n">rung</span> <span class="o">=</span> <span class="n">names</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">folder</span> <span class="ow">or</span> <span class="s2">"?"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">runs</span> <span class="ow">and</span> <span class="n">runs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">rung</span><span class="p">:</span>
+        <span class="n">runs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">2</span><span class="p">],</span> <span class="n">runs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">t</span><span class="p">,</span> <span class="n">runs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">runs</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">rung</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">k</span><span class="p">])</span>
+<span class="k">for</span> <span class="n">rung</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">a</span><span class="si">:</span><span class="s2">7.1f</span><span class="si">}</span><span class="s2"> – </span><span class="si">{</span><span class="n">b</span><span class="si">:</span><span class="s2">7.1f</span><span class="si">}</span><span class="s2"> s  </span><span class="si">{</span><span class="n">rung</span><span class="si">:</span><span class="s2">&gt;6</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="n">n</span><span class="si">:</span><span class="s2">3d</span><span class="si">}</span><span class="s2"> segments   (throttle </span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2"> kbit/s at first request)"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rung switches (loading side): </span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">runs</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">rung</span> <span class="ow">in</span> <span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">names</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="mi">1</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">folder</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">segs</span> <span class="k">if</span> <span class="n">names</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span> <span class="o">==</span> <span class="n">rung</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">n</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">rung</span><span class="si">:</span><span class="s2">&gt;6</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> segments"</span><span class="p">)</span>
+</code></pre></div>
+<p>Run <code>python3 ../hls_requests.py ios_server.log master_apple.m3u8</code>. (Tested on 30 Nov 2026 with <code>curl</code> requests standing in for a player: it grouped 5 segment requests into 480p → 1080p → 720p runs and reported 2 switches.)
+4. Look for: the start variant (does Apple really start on the first-listed 480p?); how quickly it climbs at 8 Mbit/s; when after the 60 s drop it starts requesting a lower rung; and which rung it settles on at 4 Mbit/s. If a player requests the playlist of a rung and then a couple of segments from two rungs around a switch, note it — that is the engine probing.
+5. Paths A/B: summarise the app log. Save as <code>~/abr/ios_report.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Summarise the AVABR lines printed by the iOS overlay (copy the Xcode console into avabr.log).</span>
+<span class="sd">   python3 ios_report.py avabr.log"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+
+<span class="n">ev</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">open</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">):</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"AVABR,(\d+),(\w+),?(.*)$"</span><span class="p">,</span> <span class="n">line</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span>
+    <span class="k">if</span> <span class="n">m</span><span class="p">:</span>
+        <span class="n">ev</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="nb">int</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)),</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span> <span class="k">if</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="k">else</span> <span class="p">[]))</span>
+
+<span class="n">ticks</span> <span class="o">=</span> <span class="p">[(</span><span class="n">t</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">])),</span> <span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">3</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">4</span><span class="p">]),</span> <span class="n">f</span><span class="p">[</span><span class="mi">5</span><span class="p">],</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">6</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">7</span><span class="p">]))</span>
+         <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"tick"</span><span class="p">]</span>          <span class="c1"># t, height, indicated, observed, buffer, tcs, stalls, dropped</span>
+<span class="n">tcs</span> <span class="o">=</span> <span class="p">[(</span><span class="n">t</span><span class="p">,</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">f</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"tcs"</span><span class="p">]</span>
+<span class="n">first_play</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">t</span> <span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">tcs</span> <span class="k">if</span> <span class="n">s</span> <span class="o">==</span> <span class="s2">"playing"</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"start-up (app start -&gt; first 'playing'): </span><span class="si">{</span><span class="n">first_play</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">1000</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> s"</span> <span class="k">if</span> <span class="n">first_play</span> <span class="k">else</span> <span class="s2">"never played"</span><span class="p">)</span>
+
+<span class="n">on_screen</span><span class="p">,</span> <span class="n">switches</span><span class="p">,</span> <span class="n">last_h</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">float</span><span class="p">),</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span>
+<span class="k">for</span> <span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="o">*</span><span class="n">_</span><span class="p">),</span> <span class="n">nxt</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">ticks</span><span class="p">,</span> <span class="n">ticks</span><span class="p">[</span><span class="mi">1</span><span class="p">:]):</span>
+    <span class="k">if</span> <span class="n">h</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">on_screen</span><span class="p">[</span><span class="n">h</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span><span class="n">nxt</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">t</span><span class="p">)</span> <span class="o">/</span> <span class="mi">1000</span>
+        <span class="k">if</span> <span class="n">last_h</span> <span class="ow">and</span> <span class="n">h</span> <span class="o">!=</span> <span class="n">last_h</span><span class="p">:</span> <span class="n">switches</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="n">last_h</span> <span class="o">=</span> <span class="n">h</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rendition switches on screen (presentationSize): </span><span class="si">{</span><span class="n">switches</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">h</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">on_screen</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">h</span><span class="si">:</span><span class="s2">&gt;5</span><span class="si">}</span><span class="s2">p on screen for </span><span class="si">{</span><span class="n">s</span><span class="si">:</span><span class="s2">6.1f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+<span class="n">ind</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">ticks</span> <span class="k">if</span> <span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+<span class="n">obs</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">ticks</span> <span class="k">if</span> <span class="n">x</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">]</span>
+<span class="k">if</span> <span class="n">ind</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"indicatedBitrate seen: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">v</span><span class="o">/</span><span class="mf">1e6</span><span class="si">:</span><span class="s1">.2f</span><span class="si">}</span><span class="s1">'</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">ind</span><span class="p">))</span><span class="si">}</span><span class="s2"> Mbit/s"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">obs</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"observedBitrate : min </span><span class="si">{</span><span class="nb">min</span><span class="p">(</span><span class="n">obs</span><span class="p">)</span><span class="o">/</span><span class="mf">1e6</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, median </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">obs</span><span class="p">)[</span><span class="nb">len</span><span class="p">(</span><span class="n">obs</span><span class="p">)</span><span class="o">//</span><span class="mi">2</span><span class="p">]</span><span class="o">/</span><span class="mf">1e6</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, max </span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">obs</span><span class="p">)</span><span class="o">/</span><span class="mf">1e6</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> Mbit/s"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">ticks</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"buffer ahead   : median </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">ticks</span><span class="p">)[</span><span class="nb">len</span><span class="p">(</span><span class="n">ticks</span><span class="p">)</span><span class="o">//</span><span class="mi">2</span><span class="p">]</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s, max </span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">ticks</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+
+<span class="n">stalls</span><span class="p">,</span> <span class="n">stall_s</span><span class="p">,</span> <span class="n">t_wait</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="kc">None</span>
+<span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">reason</span> <span class="ow">in</span> <span class="n">tcs</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">first_play</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">t</span> <span class="o">&lt;=</span> <span class="n">first_play</span><span class="p">:</span> <span class="k">continue</span>
+    <span class="k">if</span> <span class="n">s</span> <span class="o">==</span> <span class="s2">"waiting"</span> <span class="ow">and</span> <span class="s2">"MinimizeStalls"</span> <span class="ow">in</span> <span class="n">reason</span><span class="p">:</span> <span class="n">t_wait</span> <span class="o">=</span> <span class="n">t</span>
+    <span class="k">elif</span> <span class="n">s</span> <span class="o">==</span> <span class="s2">"playing"</span> <span class="ow">and</span> <span class="n">t_wait</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">stalls</span> <span class="o">+=</span> <span class="mi">1</span><span class="p">;</span> <span class="n">stall_s</span> <span class="o">+=</span> <span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="n">t_wait</span><span class="p">)</span> <span class="o">/</span> <span class="mi">1000</span><span class="p">;</span> <span class="n">t_wait</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"stalls after start (waiting/toMinimizeStalls): </span><span class="si">{</span><span class="n">stalls</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">stall_s</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s); "</span>
+      <span class="sa">f</span><span class="s2">"access-log numberOfStalls: </span><span class="si">{</span><span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">6</span><span class="p">]</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">ticks</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="mi">0</span><span class="si">}</span><span class="s2">; dropped frames: </span><span class="si">{</span><span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">7</span><span class="p">]</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">ticks</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="mi">0</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">t</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">ev</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"error"</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"error at </span><span class="si">{</span><span class="n">t</span><span class="o">/</span><span class="mi">1000</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> s: </span><span class="si">{</span><span class="s1">','</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+<p>Run <code>python3 ../ios_report.py ../avabr.log</code>. Then line up the timelines: the server log's first lower-rung request (loading), the <code>variant</code> line, and the <code>presentationSize</code> change in the <code>tick</code> lines (playing). Apple does not document exactly when a new access-log event is added relative to the download and the display of the new variant — your timestamps answer that for your iOS version. Write the answer in your notebook.</p>
+</li>
+</ol>
+<h3 id="exercise-d-the-side-by-side-report-all-paths-android-half-needs-your-week-8-app">Exercise D — The side-by-side report (all paths; Android half needs your Week 8 app)</h3>
+<ol>
+<li>Restart the throttle server with the same plan, writing <code>android_server.log</code>, and play <code>master_apple.m3u8</code> in your Week 8 Media3 app (<code>adb reverse tcp:8000 tcp:8000</code>, URL <code>http://127.0.0.1:8000/master_apple.m3u8</code>). Capture <code>adb logcat -v epoch -s ABR &gt; abr.log</code> as in Week 8.</li>
+<li>Produce the four reports: <code>python3 ../hls_requests.py android_server.log master_apple.m3u8</code>, <code>python3 ../hls_requests.py ios_server.log master_apple.m3u8</code>, <code>python3 ../abr_report.py abr.log</code> and (paths A/B) <code>python3 ../ios_report.py ../avabr.log</code>.</li>
+<li>
+<p>Fill in this table in your notebook and write one paragraph per row that differs, explaining it with sections 3–6 and Week 8:</p>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Android (Media3)</th>
+<th>iOS (AVPlayer / Safari)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start rung (server log)</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Time to first frame</td>
+<td>from <code>state</code> lines</td>
+<td>from <code>tcs</code> lines (app only)</td>
+</tr>
+<tr>
+<td>Time from 60 s drop to first lower-rung request</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Time from that request to the change on screen</td>
+<td><code>load</code> → <code>play</code> lines</td>
+<td>server log → <code>tick</code> height (app only)</td>
+</tr>
+<tr>
+<td>Rung settled on at 4 Mbit/s</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Switches (loading side, server log)</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Stalls (count, total s)</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Dropped frames</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Peak buffer seen</td>
+<td>overlay</td>
+<td>overlay (app only)</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p>Path D (no Apple device): fill in the Android column, and for the iOS column write your <em>prediction</em> with a reason for each row. Keep it — when you get an hour on a Mac or an iPhone later, run Exercise C and score your predictions.</p>
+</li>
+</ol>
+<h3 id="exercise-e-stretch-data-saver-the-31-mbits-experiment-and-picture-in-picture-paths-ab">Exercise E — (Stretch) Data saver, the 3.1 Mbit/s experiment, and Picture in Picture (paths A/B)</h3>
+<ol>
+<li>Uncomment <code>item.preferredPeakBitRate = 2_000_000</code> and rerun Exercise C's plan. Confirm with the server log that no request goes above 480p. Then try <code>3_100_000</code>: if 720p is ever requested, your iOS version compares the cap with something at or below 720p's average (3.03 Mbit/s); if it never is, it compares with the peak <code>BANDWIDTH</code> (3.13). Note your iOS version with the result.</li>
+<li>Replace the data-saver line with <code>item.preferredPeakBitRateForExpensiveNetworks = 2_000_000</code> and test on Wi-Fi (no effect expected) and, if you can, on cellular data with the phone's hotspot off.</li>
+<li>Set <code>item.preferredForwardBufferDuration = 10</code> and compare the overlay's buffer and the stall count with the default during the 1500 kbit/s step.</li>
+<li>
+<p>Picture in Picture: wrap the system player controller and use it instead of <code>VideoPlayer</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">import</span><span class="w"> </span><span class="nc">SwiftUI</span>
+<span class="kd">import</span><span class="w"> </span><span class="nc">AVKit</span>
+
+<span class="kd">struct</span><span class="w"> </span><span class="nc">SystemPlayer</span><span class="p">:</span><span class="w"> </span><span class="n">UIViewControllerRepresentable</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="nv">player</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayer</span>
+<span class="w">    </span><span class="kd">func</span><span class="w"> </span><span class="nf">makeUIViewController</span><span class="p">(</span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="n">Context</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="bp">AVPlayerViewController</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nv">vc</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="bp">AVPlayerViewController</span><span class="p">()</span>
+<span class="w">        </span><span class="n">vc</span><span class="p">.</span><span class="n">player</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="n">player</span>
+<span class="w">        </span><span class="n">vc</span><span class="p">.</span><span class="n">allowsPictureInPicturePlayback</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">        </span><span class="n">vc</span><span class="p">.</span><span class="n">canStartPictureInPictureAutomaticallyFromInline</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">vc</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="kd">func</span><span class="w"> </span><span class="nf">updateUIViewController</span><span class="p">(</span><span class="kc">_</span><span class="w"> </span><span class="n">vc</span><span class="p">:</span><span class="w"> </span><span class="bp">AVPlayerViewController</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="n">Context</span><span class="p">)</span><span class="w"> </span><span class="p">{}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Run on a real iPhone (PiP needs the background mode from Exercise B step 1), start playback and swipe home. Does the overlay's <code>AVABR</code> log keep running while in PiP?</p>
+</li>
+</ol>
+<h2 id="12-common-pitfalls">12. Common pitfalls</h2>
+<ul>
+<li><strong>Treating <code>item.status == .readyToPlay</code> as "playing".</strong> It only means the item is playable. Use <code>timeControlStatus</code>.</li>
+<li><strong>Using <code>rate</code> to detect stalls.</strong> <code>rate</code> stays 1 while waiting; watch <code>.waitingToPlayAtSpecifiedRate</code> with <code>.toMinimizeStalls</code>.</li>
+<li><strong>Reading only <code>accessLog()?.events.last</code>.</strong> Stalls, dropped frames and watched time are per event; sum all events.</li>
+<li><strong>Taking −1 at face value.</strong> Unknown access-log values are negative; filter them before averaging.</li>
+<li><strong>Overlay driven by the periodic time observer.</strong> It stops firing during stalls; use a wall-clock timer for diagnostics.</li>
+<li><strong><code>NSAllowsArbitraryLoads</code> for a local server.</strong> Use <code>NSAllowsLocalNetworking</code>; from iOS 17, IP addresses need it.</li>
+<li><strong>Forgetting the <code>.playback</code> audio category</strong> — silent video with the Ring/Silent switch on, and playback stopping in the background.</li>
+<li><strong>Expecting DASH to play on iOS</strong> — AVPlayer streams HLS only; serve the CMAF HLS playlist from Week 7.</li>
+<li><strong>Leaving Network Link Conditioner on</strong> — the whole iPhone stays throttled until you switch it off in <em>Settings → Developer</em>.</li>
+<li><strong>Comparing platforms with different playlists or plans.</strong> Same <code>master_apple.m3u8</code>, same plan, fresh server start, one client at a time (the server log cannot tell clients apart).</li>
+</ul>
+<h2 id="13-self-test">13. Self-test</h2>
+<ol>
+<li>Your iOS overlay shows <code>rate = 1.0</code>, <code>timeControlStatus = .waitingToPlayAtSpecifiedRate</code> and <code>reasonForWaitingToPlay = .toMinimizeStalls</code>, 40 s after playback started. What is happening, what will the player do next by itself, and how would you measure the duration of this event? Why is <code>rate</code> the wrong signal for a "stalled" metric?</li>
+<li>A 130 s session's access log has four events with <code>indicatedBitrate</code> 1.633, 5.514, 1.633 and 3.134 Mbit/s, <code>durationWatched</code> 22, 48, 25 and 35 s, and <code>numberOfStalls</code> 0, 1, 0, 0. Compute the time-weighted indicated bitrate and the stall rate per hour. What would a dashboard that reads only <code>events.last</code> report?</li>
+<li>You add a data-saver mode with <code>preferredPeakBitRate = 2_000_000</code> to the Week 8 ladder (<code>AVERAGE-BANDWIDTH</code> 5 273 600 / 3 025 972 / 1 598 275 / 878 386 bit/s). Which rung is the highest you should expect, how much data per hour does that save compared with 1080p, and which iOS 15 property would apply the cap only on cellular? How does this cap differ from what you can do with Media3?</li>
+<li>Your app plays <code>http://192.168.1.20:8000/master_apple.m3u8</code> on Android, and the same URL plays in Safari on an iPhone running iOS 17 — but your iOS app fails to load it. What is the most likely cause and the right fix? And since AVPlayer has no "loading rung" API, how do you see which rung the iOS app is downloading?</li>
+</ol>
+<h2 id="14-further-reading">14. Further reading</h2>
+<ul>
+<li><strong>Apple, "HTTP Live Streaming (HLS) authoring specification for Apple devices"</strong> — developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices. Rules 1.13, 1.26–1.32, 6.1, 7.5–7.7, 9.1–9.15 and the iOS amendments used in section 7.</li>
+<li><strong>RFC 8216, "HTTP Live Streaming"</strong> (rfc-editor.org/rfc/rfc8216) and its update draft <strong>draft-pantos-hls-rfc8216bis</strong> — the protocol itself.</li>
+<li><strong>Apple Developer Documentation (AVFoundation):</strong> <code>AVPlayer</code> (<code>timeControlStatus</code>, <code>reasonForWaitingToPlay</code>, <code>automaticallyWaitsToMinimizeStalling</code>, <code>playImmediately(atRate:)</code>), <code>AVPlayerItem</code> (<code>preferredPeakBitRate</code>, <code>preferredMaximumResolution</code>, <code>preferredForwardBufferDuration</code>, <code>accessLog()</code>, <code>errorLog()</code>), <code>AVPlayerItemAccessLogEvent</code>, <code>AVPlayerItemErrorLogEvent</code> and <code>AVAssetVariant</code> — all under developer.apple.com/documentation/avfoundation.</li>
+<li><strong>Apple Developer Documentation (AVKit):</strong> <code>VideoPlayer</code>, <code>AVPlayerViewController</code> and <code>AVPictureInPictureController</code> — developer.apple.com/documentation/avkit.</li>
+<li><strong>Apple, <code>NSAllowsLocalNetworking</code></strong> — developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking (the iOS 17 change for IP addresses).</li>
+<li><strong>WWDC16 session 503, "Advances in AVFoundation Playback"</strong> — introduces automatic waiting, <code>timeControlStatus</code> and <code>reasonForWaitingToPlay</code>, and shows the Network Link Conditioner.</li>
+<li><strong>WWDC18 session 502, "Measuring and Optimizing HLS Performance"</strong> — the access log, start-up time, stalls per hour and time-weighted bitrate as KPIs.</li>
+<li><strong>WWDC17 session 504, "Advances in HTTP Live Streaming"</strong>, <strong>WWDC21 session 10143, "Explore HLS variants in AVFoundation"</strong> (the <code>variants</code> API) and <strong>WWDC22 session 110379, "Create a more responsive media app"</strong> (async loading).</li>
+<li><strong>WWDC19 session 503, "Delivering Intuitive Media Playback with AVKit"</strong> — <code>AVPlayerViewController</code>, PiP and the system UI.</li>
+</ul>
+<section class="answer-key" id="answers"><h2 id="answer-key">Answer key</h2>
+<ol>
+<li>The player is <strong>stalled</strong>: the buffer ran dry, so it moved from <code>.playing</code> back to waiting. <code>rate</code> stays 1 because it is the <em>requested</em> rate. With <code>automaticallyWaitsToMinimizeStalling = true</code> (the default) it will <strong>resume by itself</strong> once it predicts it can keep up — no <code>play()</code> call needed. Measure the stall from <code>playbackStalledNotification</code> (or the change to <code>.waitingToPlayAtSpecifiedRate</code> with <code>.toMinimizeStalls</code>) until <code>timeControlStatus</code> returns to <code>.playing</code>, as WWDC18 session 502 recommends. <code>rate</code> is 1 during start-up, during stalls and during playback, so it cannot tell them apart.</li>
+<li>Watched = 130 s. Time-weighted bitrate = (1.633 × 22 + 5.514 × 48 + 1.633 × 25 + 3.134 × 35) ÷ 130 ≈ 451.2 ÷ 130 ≈ <strong>3.47 Mbit/s</strong>. Stalls = 1 → 1 ÷ (130/3600) ≈ <strong>28 stalls per hour</strong>. Reading only <code>events.last</code> gives <strong>0 stalls</strong> and <strong>3.13 Mbit/s</strong> (35 s of the last event), because every field is per event — sum or weight across all events.</li>
+<li><strong>480p</strong>: its peak (1.63 Mbit/s) and average (1.60) are both under 2 Mbit/s, and 720p's are not. Data: 1080p 5 273 600 × 3600 ÷ 8 ≈ <strong>2.37 GB/h</strong>; 480p ≈ <strong>0.72 GB/h</strong> — a saving of about <strong>1.65 GB per hour (3.3× less)</strong>. Cellular-only: <strong><code>preferredPeakBitRateForExpensiveNetworks</code></strong> (and <code>preferredMaximumResolutionForExpensiveNetworks</code> for a resolution cap). Difference from Media3: on iOS it is a <em>preference</em> to an opaque ABR ("attempt to limit"; if it cannot, it goes as low as it can), and Apple does not say whether it is compared with <code>BANDWIDTH</code> or <code>AVERAGE-BANDWIDTH</code>; in Media3 <code>setMaxVideoBitrate</code> is a hard track-selection constraint applied to <code>Format.bitrate</code>, whose source code you can read.</li>
+<li><strong>App Transport Security.</strong> The app loads plain <code>http://</code> from an IP address; from iOS 17, ATS no longer allows IP-address connections by default (Safari is not bound by your app's Info.plist; Android has its own network security config from Week 7). Fix: add <strong><code>NSAllowsLocalNetworking = YES</code></strong> under <code>NSAppTransportSecurity</code> — not <code>NSAllowsArbitraryLoads</code> — and allow the Local Network prompt (<code>NSLocalNetworkUsageDescription</code>) on a real device. To see the loading rung, read <strong>what the server receives</strong>: serve through <code>throttle_server.py</code> and run <code>hls_requests.py</code> on its log — each <code>stream_N/seg_XXX.ts</code> request names the rung being downloaded.</li>
+</ol></section>
+    <div class="pager"><a href="week-08.html">← Week 8: Adaptive bitrate &amp; a Media3 debug overlay</a><span></span></div>
+  </article>
+</div>
+<footer class="site">Prepared for Arunkumar Maniam Rajan · Built 2026-11-30 ·
+Progress checkmarks are stored only in this browser (localStorage).</footer></body></html>

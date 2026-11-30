@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="../assets/site.css">
 <script defer src="../assets/app.js"></script></head><body><div class="topbar"><div class="inner">
 <a class="brand" href="../index.html">Mobile Multimedia Study<small>52-week roadmap</small></a>
-<nav><a href="week-01.html">W1</a><a href="week-02.html">W2</a><a href="week-03.html">W3</a><a href="week-04.html">W4</a><a href="week-05.html">W5</a><a href="week-06.html">W6</a><a href="week-07.html">W7</a><a href="week-08.html">W8</a><a href="../index.html">Roadmap</a></nav></div><div class="readbar"></div></div>
+<nav><a href="week-01.html">W1</a><a href="week-02.html">W2</a><a href="week-03.html">W3</a><a href="week-04.html">W4</a><a href="week-05.html">W5</a><a href="week-06.html">W6</a><a href="week-07.html">W7</a><a href="week-08.html">W8</a><a href="week-09.html">W9</a><a href="../index.html">Roadmap</a></nav></div><div class="readbar"></div></div>
 <section class="wk-hero"><div class="inner">
   <div class="kicker">Week 8 of 52 · Phase 2 — Platform playback (weeks 6–9)</div>
   <h1>Adaptive bitrate &amp; a Media3 debug overlay</h1>
@@ -743,8 +743,8 @@ Write one paragraph per run: what changed in switches, average quality and stall
 <li>Throughput-based: reacts quickly and starts well, but noisy or over-optimistic estimates cause oscillation and stalls. Buffer-based (BBA/BOLA): stable with few stalls and needs no estimate, but starts on the lowest rung, needs a large buffer and reacts late. Media3's <code>AdaptiveTrackSelection</code> is <strong>throughput-based</strong> (median estimate × 0.7) with <strong>buffer-based guards</strong> (10 s before up-switching, deferring down-switches above 25 s), so it is a simple hybrid. BOLA picks the rung that maximises (V·(utility + γ) − buffer) ÷ segment size, i.e. a long-run trade-off between quality (log of bitrate) and buffer safety, without predicting bandwidth.</li>
 <li>The buffer sits between download and screen. 480p segments were <em>downloaded</em> from the switch onwards (line fed by <code>onLoadCompleted</code>, <code>mediaLoadData.trackFormat</code>), but the renderer first has to play the ~25 s of 1080p already buffered; the <em>playing</em> line (fed by <code>onVideoInputFormatChanged</code> / <code>player.videoFormat</code>) changes only when the first 480p sample reaches the decoder. The gap ≈ the buffer level at the moment of the switch.</li>
 </ol></section>
-    <div class="pager"><a href="week-07.html">← Week 7: HLS and MPEG-DASH fundamentals</a><span></span></div>
+    <div class="pager"><a href="week-07.html">← Week 7: HLS and MPEG-DASH fundamentals</a><a href="week-09.html">Week 9: AVPlayer on iOS &amp; Mini-project 2 wrap-up →</a></div>
   </article>
 </div>
-<footer class="site">Prepared for Arunkumar Maniam Rajan · Built 2026-11-23 ·
+<footer class="site">Prepared for Arunkumar Maniam Rajan · Built 2026-11-30 ·
 Progress checkmarks are stored only in this browser (localStorage).</footer></body></html>
