@@ -1,0 +1,1275 @@
+<!doctype html><html lang="en-IN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 13: Media3 Transformer &amp; the video compressor — Mobile Multimedia Study</title>
+<link rel="stylesheet" href="../assets/pygments.css"><link rel="stylesheet" href="../assets/content.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script defer src="../assets/app.js"></script></head><body><div class="topbar"><div class="inner">
+<a class="brand" href="../index.html">Mobile Multimedia Study<small>52-week roadmap</small></a>
+<nav><a href="week-01.html">W1</a><a href="week-02.html">W2</a><a href="week-03.html">W3</a><a href="week-04.html">W4</a><a href="week-05.html">W5</a><a href="week-06.html">W6</a><a href="week-07.html">W7</a><a href="week-08.html">W8</a><a href="week-09.html">W9</a><a href="week-10.html">W10</a><a href="week-11.html">W11</a><a href="week-12.html">W12</a><a href="week-13.html">W13</a><a href="../index.html">Roadmap</a></nav></div><div class="readbar"></div></div>
+<section class="wk-hero"><div class="inner">
+  <div class="kicker">Week 13 of 52 · Phase 3 — Low-level Android media (weeks 10–13)</div>
+  <h1>Media3 Transformer &amp; the video compressor</h1>
+  <div class="meta"><span><span class="badge b-sent">SENT</span></span><span>Tutorial § 2.2 Low-Level Android (Media3 Transformer) + Mini-project 3 (Video trimmer/compressor)</span>
+    <span>Sent: 2026-12-28</span><span>Study time: 8–10 hours</span></div>
+  <p class="summary">Weeks 10–12 gave you the raw parts of the Android media engine: MediaCodec for decoding, Surfaces for zero-copy frames, and MediaExtractor + MediaMuxer for lossless remuxing. This final week of Phase 3 puts them behind Media3 Transformer—Android&#x27;s production API for trimming, scaling, tone-mapping, and re-encoding—and builds Mini-project 3: a target-size video trimmer and compressor, backed by bitrate math, measured FFmpeg experiments, and an iOS AVFoundation comparison.</p>
+  <div class="actions">
+    <a class="btn" href="../pdf/Week13_Media3_Transformer_the_video_compressor.pdf" download>⬇ Download PDF · 25 pages</a>
+    <button class="btn secondary" id="mark-done" type="button">Mark week as completed</button>
+    <span id="items-progress" style="color:#4b5563;font-size:.92rem"></span>
+  </div>
+</div></section>
+<div class="layout">
+  <aside class="toc"><h4>On this page</h4><ol><li class="l2"><a href="#how-to-use-this-guide">How to use this guide</a></li><li class="l2"><a href="#1-from-raw-plumbing-to-media3-transformer">1. From raw plumbing to Media3 Transformer</a></li><li class="l3"><a href="#11-why-hand-rolled-transcoding-breaks-in-production">1.1 Why hand-rolled transcoding breaks in production</a></li><li class="l3"><a href="#12-inside-the-pipeline-assetloader-samplepipeline-and-muxer">1.2 Inside the pipeline: AssetLoader, SamplePipeline, and Muxer</a></li><li class="l3"><a href="#13-automatic-transmuxing-the-fast-path">1.3 Automatic transmuxing (the fast path)</a></li><li class="l2"><a href="#2-target-size-compression-from-first-principles">2. Target-size compression from first principles</a></li><li class="l3"><a href="#21-why-crf-cannot-hit-a-target-file-size">2.1 Why CRF cannot hit a target file size</a></li><li class="l3"><a href="#22-the-target-size-bitrate-equation">2.2 The target-size bitrate equation</a></li><li class="l3"><a href="#23-bits-per-pixel-bpp-and-the-resolution-ladder">2.3 Bits per pixel (BPP) and the resolution ladder</a></li><li class="l3"><a href="#24-measured-experiment-1-pass-abr-vs-1-pass-vbv-vs-2-pass-vbr">2.4 Measured experiment: 1-pass ABR vs 1-pass VBV vs 2-pass VBR</a></li><li class="l3"><a href="#25-measured-experiment-why-downscaling-beats-starving-1080p">2.5 Measured experiment: why downscaling beats starving 1080p</a></li><li class="l2"><a href="#3-the-media3-transformer-api-in-depth">3. The Media3 Transformer API in depth</a></li><li class="l3"><a href="#31-gradle-dependencies">3.1 Gradle dependencies</a></li><li class="l3"><a href="#32-the-four-layer-editing-model">3.2 The four-layer editing model</a></li><li class="l3"><a href="#33-controlling-bitrate-codec-and-hardware-fallback">3.3 Controlling bitrate, codec, and hardware fallback</a></li><li class="l3"><a href="#34-starting-polling-progress-and-reading-the-result">3.4 Starting, polling progress, and reading the result</a></li><li class="l2"><a href="#4-trimming-optimization-and-hdr-to-sdr-tone-mapping">4. Trimming, optimization, and HDR-to-SDR tone-mapping</a></li><li class="l3"><a href="#41-three-ways-to-trim-mid-gop">4.1 Three ways to trim mid-GOP</a></li><li class="l3"><a href="#42-hdr-handling-and-hdr-to-sdr-tone-mapping">4.2 HDR handling and HDR-to-SDR tone-mapping</a></li><li class="l2"><a href="#5-the-ios-counterpart-avassetexportsession-vs-avassetwriter">5. The iOS counterpart: AVAssetExportSession vs AVAssetWriter</a></li><li class="l3"><a href="#51-avassetexportsession-simple-preset-driven">5.1 AVAssetExportSession: simple, preset-driven</a></li><li class="l3"><a href="#52-avassetreader-avassetwriter-exact-target-size-control">5.2 AVAssetReader + AVAssetWriter: exact target-size control</a></li><li class="l2"><a href="#6-hands-on-exercises-mini-project-3">6. Hands-on exercises (Mini-project 3)</a></li><li class="l3"><a href="#exercise-a-two-complexity-test-clip-ffmpeg-target-size-reference-linux">Exercise A — Two-complexity test clip &amp; FFmpeg target-size reference (Linux)</a></li><li class="l3"><a href="#exercise-b-measure-the-resolution-sweet-spot-at-1200-kbits-linux">Exercise B — Measure the resolution sweet spot at 1,200 kbit/s (Linux)</a></li><li class="l3"><a href="#exercise-c-mini-project-3-android-media3-transformer-compressor-kotlin">Exercise C — Mini-project 3: Android Media3 Transformer compressor (Kotlin)</a></li><li class="l3"><a href="#exercise-d-phone-hardware-encoder-vs-linux-2-pass-libx264">Exercise D — Phone hardware encoder vs Linux 2-pass libx264</a></li><li class="l3"><a href="#exercise-e-stretch-hdr-tone-mapping-edit-list-privacy-check">Exercise E (Stretch) — HDR tone-mapping &amp; edit-list privacy check</a></li><li class="l2"><a href="#7-phase-3-wrap-up-checkpoint">7. Phase 3 wrap-up &amp; checkpoint</a></li><li class="l2"><a href="#8-common-pitfalls">8. Common pitfalls</a></li><li class="l2"><a href="#9-self-test">9. Self-test</a></li><li class="l2"><a href="#10-further-reading">10. Further reading</a></li><li class="l2"><a href="#answer-key">Answer key</a></li></ol></aside>
+  <article class="content" data-week="13"><h2 id="how-to-use-this-guide">How to use this guide</h2>
+<p>This guide closes <strong>Phase 3 (Low-level Android media)</strong> by covering the <strong>Media3 Transformer</strong> extension from tutorial section 2.2 (Exercise 2.4), the editing/transcoding and HDR-to-SDR tone-mapping notes, and <strong>Mini-project 3: Video trimmer/compressor (trim and re-encode to a target size)</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Week</th>
+<th>Topic</th>
+<th>What you built</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10</td>
+<td>The <code>MediaCodec</code> model &amp; device codec limits</td>
+<td><code>CodecLab</code> — query hardware vs software codecs and performance points</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Asynchronous <code>MediaCodec</code> decode to a <code>Surface</code></td>
+<td><code>SurfacePlayer</code> — zero-copy decode, VSYNC pacing, exact seek</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>MediaExtractor</code> + <code>MediaMuxer</code> remuxing &amp; Media Inspector</td>
+<td><code>Remuxer</code> + <code>MediaInspect</code> (Mini-project 1, Android half)</td>
+</tr>
+<tr>
+<td><strong>13</strong></td>
+<td><strong>Media3 Transformer &amp; target-size video compression</strong></td>
+<td><strong><code>VideoCompressor</code> (Mini-project 3) + Phase 3 checkpoint</strong></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Session</th>
+<th>Suggested activity</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Sections 1–2.3 (Transformer architecture &amp; target-size bitrate math). Exercise A.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sections 2.4–2.5 (1-pass vs 2-pass &amp; resolution sweet spot). Exercise B.</td>
+<td>2 h</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Sections 3–4 (Media3 Transformer API, trim optimization, HDR tone-mapping).</td>
+<td>1.5 h</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Section 5 (iOS comparison) + Exercise C (Kotlin Transformer app) &amp; Exercise D.</td>
+<td>2.5 h</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Section 7 (Phase 3 checkpoint), Section 9 (Self-test), and notebook review.</td>
+<td>1.5 h</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Learning objectives.</strong> By the end of this week you should be able to:</p>
+<ol>
+<li>Explain how Media3 <code>Transformer</code> orchestrates <code>AssetLoader</code>, <code>MediaCodec</code>, OpenGL <code>VideoFrameProcessor</code>, and <code>Muxer</code>, and when it automatically takes the zero-decode <strong>transmux</strong> fast path.</li>
+<li>Compute a target-size bitrate budget from first principles—accounting for decimal MB vs MiB, container overhead, single-pass hardware encoder overshoot, and audio bitrate—and pick an output resolution using a <strong>bits-per-pixel (BPP)</strong> floor.</li>
+<li>Prove with measured data why <strong>2-pass VBR</strong> nails a target file size across scene-complexity jumps where 1-pass ABR overshoots, and why <strong>720p beats 1080p</strong> in both PSNR and SSIM when the video budget is tight.</li>
+<li>Configure a Media3 <strong>1.11.2</strong> <code>Transformer</code> pipeline using <code>MediaItem.ClippingConfiguration</code>, <code>EditedMediaItem</code>, <code>Presentation</code>, <code>EditedMediaItemSequence</code>, <code>Composition</code> (with HDR mode), <code>VideoEncoderSettings</code>, <code>AudioEncoderSettings</code>, and <code>DefaultEncoderFactory</code>.</li>
+<li>Poll export progress safely on the <code>Transformer</code> <code>Looper</code>, diagnose outcomes with <code>ExportResult</code> and <code>ExportException</code>, and choose between keyframe remux, MP4 edit-list trim, full re-encode, and <code>experimentalSetTrimOptimizationEnabled(true)</code>.</li>
+<li>Map the Android Transformer workflow onto iOS <code>AVAssetExportSession</code> (<code>fileLengthLimit</code>) and <code>AVAssetReader</code>/<code>AVAssetWriter</code> (<code>AVVideoCompressionPropertiesKey</code>).</li>
+</ol>
+<hr />
+<h2 id="1-from-raw-plumbing-to-media3-transformer">1. From raw plumbing to Media3 Transformer</h2>
+<h3 id="11-why-hand-rolled-transcoding-breaks-in-production">1.1 Why hand-rolled transcoding breaks in production</h3>
+<p>In Weeks 10–12 you built fluency with the three low-level Android media primitives:</p>
+<ul>
+<li><strong>Week 10:</strong> <code>MediaCodec</code> decodes or encodes compressed buffers, with vendor hardware codecs (<code>c2.qti.*</code>, <code>c2.exynos.*</code>, <code>c2.mtk.*</code>) alongside AOSP software codecs (<code>c2.android.*</code>) and strict <code>PerformancePoint</code> ceilings.</li>
+<li><strong>Week 11:</strong> passing decoded frames through a <code>Surface</code> keeps pixels in GPU/gralloc memory instead of copying ~187 MB/s of 1080p NV12 through CPU RAM.</li>
+<li><strong>Week 12:</strong> <code>MediaExtractor</code> and <code>MediaMuxer</code> move compressed samples without decoding them—instant and lossless, <em>provided</em> you do not need to change resolution, bitrate, codec, color space, or cut cleanly between keyframes.</li>
+</ul>
+<p>Now imagine building a real-world "trim and compress this 45 MB phone clip to under 5 MB" feature using only those low-level classes. You would have to wire together six fragile subsystems by hand:</p>
+<ol>
+<li><strong>Demuxing &amp; track sync:</strong> extract video and audio samples, convert Annex B/AVCC framing, handle B-frame reorder timestamps, and avoid interleaving starvation.</li>
+<li><strong>Zero-copy decode → GPU → encode:</strong> decode video to an EGL/OpenGL <code>SurfaceTexture</code>, run a fragment shader to scale or crop the frame (and tone-map 10-bit HLG/PQ HDR to 8-bit SDR if needed), and present it onto the encoder's input <code>Surface</code>.</li>
+<li><strong>Hardware encoder quirks:</strong> across thousands of Android devices, hardware encoders disagree on required width/height alignment (2 px vs 16 px), supported H.264/HEVC profiles, whether <code>BITRATE_MODE_CBR</code> is honored, and how rotation metadata interacts with portrait dimensions.</li>
+<li><strong>Audio resampling &amp; re-encoding:</strong> decode PCM, resample or mix channels if needed, re-encode to AAC at a lower bitrate, and handle AAC priming samples.</li>
+<li><strong>Container muxing:</strong> write compliant MP4 sample tables, orientation hints, and color-info boxes (<code>colr</code>) without stalling when one track finishes before the other.</li>
+<li><strong>Lifecycle &amp; cancellation:</strong> cleanly tear down codecs, EGL contexts, and open file descriptors on user cancel or backgrounding without leaking hardware codec instances (remember: most SoCs only allow 4–16 concurrent hardware codec sessions!).</li>
+</ol>
+<p><strong>Jetpack Media3 <code>Transformer</code></strong> (<code>androidx.media3:media3-transformer</code>, stable release <strong>1.11.2</strong> as of December 2026) is Google's production implementation of that entire pipeline. It supports <strong>Android 6.0 (API 23) and higher</strong>, uses hardware <code>MediaCodec</code> decoders and encoders connected via zero-copy OpenGL <code>Surface</code> handoffs, and ships with years of device-specific Media3 workarounds built in.</p>
+<figure id="fig-13-1"><img src="../figures/w13_transformer_pipeline.svg" alt="Media3 Transformer transcode pipeline versus the transmux fast path." loading="lazy"><figcaption><b>Figure 13.1</b> — Media3 Transformer transcode pipeline versus the transmux fast path.</figcaption></figure>
+<h3 id="12-inside-the-pipeline-assetloader-samplepipeline-and-muxer">1.2 Inside the pipeline: AssetLoader, SamplePipeline, and Muxer</h3>
+<p>Under the hood, <code>Transformer</code> splits every export into four clean stages:</p>
+<ol>
+<li><strong><code>AssetLoader</code></strong> (by default <code>ExoPlayerAssetLoader</code> for audio/video, or <code>ImageAssetLoader</code> for still images): demuxes the input container and decides whether each track needs decoding.</li>
+<li><strong>Video <code>SamplePipeline</code>:</strong> when transcoding is needed, feeds compressed samples to a hardware <code>MediaCodec</code> decoder outputting to an OpenGL <code>Surface</code>, runs the <code>VideoFrameProcessor</code> effect chain (<code>Presentation</code> scaling, rotation, overlays, HDR→SDR tone-mapping), and renders straight into the hardware <code>MediaCodec</code> encoder's input <code>Surface</code>. No YUV pixels ever touch CPU RAM.</li>
+<li><strong>Audio <code>SamplePipeline</code>:</strong> decodes audio to PCM, runs any <code>AudioProcessor</code> chain (resampling, speed change, volume, mixing), and re-encodes to AAC.</li>
+<li><strong><code>Muxer</code></strong> (<code>DefaultMuxer</code> / <code>InAppMp4Muxer</code>): interleaves the output video and audio samples into the final MP4 file.</li>
+</ol>
+<h3 id="13-automatic-transmuxing-the-fast-path">1.3 Automatic transmuxing (the fast path)</h3>
+<p>Look at the dashed green bypass at the top of the diagram. One of <code>Transformer</code>'s best features is <strong>per-track automatic transmuxing</strong>:</p>
+<ul>
+<li>If a track's input format already matches the requested output MIME type, <strong>and</strong> no effects, scaling, HDR conversion, or bitrate overrides apply to that track, <code>Transformer</code> skips decoding and re-encoding completely and copies compressed samples straight from the <code>AssetLoader</code> to the <code>Muxer</code>.</li>
+<li>Because this decision is <strong>per track</strong>, scaling 1080p video down to 720p while leaving 128 kbit/s AAC audio untouched will transcode the video (<code>CONVERSION_PROCESS_TRANSCODED = 1</code>) and transmux the audio (<code>CONVERSION_PROCESS_TRANSMUXED = 2</code>). You can verify both fields directly on <code>ExportResult</code>.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Mobile note — why Weeks 10–12 still pay off</p>
+<p><code>Transformer</code> hides the boilerplate, not the physics. When a budget phone throws <code>ERROR_CODE_ENCODER_INIT_FAILED</code>, or a 1080p clip comes out 14% larger than your target size, or a trimmed clip leaks pre-roll frames, you can diagnose it in minutes because you understand <code>MediaCodec</code>, <code>Surface</code>, <code>MediaExtractor</code>, and <code>MediaMuxer</code>.</p>
+</div>
+<hr />
+<h2 id="2-target-size-compression-from-first-principles">2. Target-size compression from first principles</h2>
+<p>Before touching Kotlin or FFmpeg, we need the math that turns <strong>"make this clip fit in 5 MB"</strong> into a video bitrate, an audio bitrate, and a resolution.</p>
+<h3 id="21-why-crf-cannot-hit-a-target-file-size">2.1 Why CRF cannot hit a target file size</h3>
+<p>In Week 4 you met <strong>CRF (Constant Rate Factor)</strong>: you pick a perceptual quality target (for example <code>-crf 23</code>), and the encoder spends however many bits each scene demands. CRF is ideal for archiving, and <strong>unsuitable for a strict file-size cap</strong>.</p>
+<p>To measure how wildly CRF varies on real footage, we generated a 20-second 1080p 30 fps test clip (<code>source_1080p.mp4</code>, <strong>43.70 MB</strong>, <strong>17,480 kbit/s</strong>, 2-second GOP) whose first 10 seconds are moderate-complexity <code>testsrc2</code> and whose second 10 seconds are a high-detail zooming <code>mandelbrot</code> fractal. Encoding 5 seconds from each half at the exact same <code>-crf 23</code> with <code>libx264</code> produced:</p>
+<table>
+<thead>
+<tr>
+<th>Clip half (5.0 s, 1080p 30 fps, <code>-crf 23</code>)</th>
+<th style="text-align: right;">Measured MP4 size</th>
+<th style="text-align: right;">Effective bitrate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Moderate complexity (0–5 s)</td>
+<td style="text-align: right;"><strong>3.843 MB</strong></td>
+<td style="text-align: right;">6,149 kbit/s</td>
+</tr>
+<tr>
+<td>High complexity (10–15 s)</td>
+<td style="text-align: right;"><strong>7.189 MB</strong></td>
+<td style="text-align: right;">11,502 kbit/s</td>
+</tr>
+<tr>
+<td>Ratio</td>
+<td style="text-align: right;"><strong>1.87×</strong></td>
+<td style="text-align: right;">Same duration, same CRF!</td>
+</tr>
+</tbody>
+</table>
+<p>On real handheld phone video—walking past trees, sparkling water, or fireworks—CRF 23 can easily swing by <strong>2× to 4×</strong>. Whenever you must fit under an upload cap (chat app, email attachment, cloud quota), you must budget <strong>bitrate</strong> explicitly.</p>
+<h3 id="22-the-target-size-bitrate-equation">2.2 The target-size bitrate equation</h3>
+<p>An MP4 file's size equals its total average bitrate times duration, plus <strong>container overhead</strong> (<code>ftyp</code> + <code>moov</code> sample tables + <code>mdat</code> framing, typically <strong>1–2%</strong>) and, on single-pass mobile hardware encoders, a <strong>rate-control overshoot margin</strong> (typically <strong>5–8%</strong>):</p>
+<p class="eq">R<sub>total</sub> = (S<sub>target</sub> × 8 × (1 − m)) / T</p>
+<p class="eq">R<sub>video</sub> = R<sub>total</sub> − R<sub>audio</sub></p>
+
+<p>Where:
+- <strong>S<sub>target</sub></strong> is the target size in <strong>bytes</strong>. Be explicit about <strong>decimal MB</strong> (1 MB = 1,000,000 bytes, used by Android Files, macOS, and most HTTP upload limits) vs <strong>binary MiB</strong> (1 MiB = 1,048,576 bytes, 4.86% larger). Planning in decimal MB is safer when a server enforces a strict megabyte ceiling.
+- <strong>T</strong> is the trimmed clip duration in <strong>seconds</strong>.
+- <strong>m</strong> is the safety margin fraction: <strong>0.02</strong> (2%) is plenty for Linux 2-pass <code>libx264</code>; <strong>0.08</strong> (8%) is a practical default for single-pass mobile <code>MediaCodec</code> encoders.
+- <strong>R<sub>audio</sub></strong> is the audio bitrate in bits/s: <strong>128 kbit/s</strong> stereo AAC by default, stepping down to <strong>96 kbit/s</strong> when R<sub>total</sub> &lt; 1,500 kbit/s and <strong>64 kbit/s</strong> when R<sub>total</sub> &lt; 600 kbit/s so audio never starves video.</p>
+<div class="admonition example">
+<p class="admonition-title">Worked example 1 — 5 MB target for a 10-second 1080p clip</p>
+<p>Suppose the user trims a clip to <strong>T = 10.0 s</strong> and wants <strong>S<sub>target</sub> = 5.0 MB</strong> (5,000,000 bytes) with stereo AAC audio.</p>
+<ol>
+<li><strong>Raw ceiling (zero overhead):</strong> <code>5,000,000 × 8 / 10.0 = 4,000,000 bit/s = 4,000 kbit/s</code>.</li>
+<li><strong>For Linux 2-pass (<code>m = 0.02</code>):</strong>
+   - Usable total: <code>4,000 × 0.98 = 3,920 kbit/s</code>.
+   - Subtract 128 kbit/s AAC audio: <strong><code>R_video = 3,792 kbit/s</code></strong>.</li>
+<li><strong>For Android single-pass Transformer (<code>m = 0.08</code>):</strong>
+   - Usable total: <code>4,000 × 0.92 = 3,680 kbit/s</code>.
+   - Subtract 128 kbit/s AAC audio: <strong><code>R_video = 3,552 kbit/s</code></strong>.</li>
+<li><strong>BPP check at 1080p 30 fps</strong> (<code>1920 × 1080 × 30 = 62,208,000 pixels/s</code>):
+   - <code>BPP = 3,552,000 / 62,208,000 = 0.0571</code>. Comfortably above our 0.042 H.264 floor → <strong>keep 1080p</strong>.</li>
+</ol>
+</div>
+<div class="admonition example">
+<p class="admonition-title">Worked example 2 — 25 MB chat limit for 60 s, vs 2 MB for 10 s</p>
+<ul>
+<li><strong>Case A: 25 MB for 60 s (mobile <code>m = 0.08</code>):</strong>
+  <code>R_total = (25,000,000 × 8 × 0.92) / 60 = 3,066.7 kbit/s</code>. Subtract 128 kbit/s audio → <strong><code>R_video = 2,938 kbit/s</code></strong>.
+  At 1080p 30 fps, <code>BPP = 2,938,000 / 62,208,000 = 0.0472 ≥ 0.042</code> → <strong>1080p still holds up</strong>.</li>
+<li><strong>Case B: 2.0 MB for 10 s (mobile <code>m = 0.08</code>):</strong>
+  <code>R_total = (2,000,000 × 8 × 0.92) / 10 = 1,472 kbit/s</code>. Because <code>R_total &lt; 1,500 kbit/s</code>, step audio down to <strong>96 kbit/s</strong> → <strong><code>R_video = 1,376 kbit/s</code></strong>.</li>
+<li>At 1080p 30 fps: <code>BPP = 1,376,000 / 62,208,000 = 0.0221</code> — <strong>severely starved!</strong></li>
+<li>Step down to <strong>720p</strong> (<code>1280 × 720 × 30 = 27,648,000 pixels/s</code>): <code>BPP = 1,376,000 / 27,648,000 = 0.0498 ≥ 0.042</code> → <strong>downscale to 720p!</strong></li>
+</ul>
+</div>
+<h3 id="23-bits-per-pixel-bpp-and-the-resolution-ladder">2.3 Bits per pixel (BPP) and the resolution ladder</h3>
+<p><strong>Bits per pixel</strong> measures how many compressed bits the encoder receives for every raw pixel per second:</p>
+<p class="eq">BPP = R<sub>video</sub> / (W × H × fps)</p>
+
+<p>BPP is a practical guardrail, not an absolute law—a static talking head looks fine at lower BPP than a handheld sports clip, and HEVC needs roughly <strong>30% fewer bits</strong> than H.264 for comparable quality. Its job in a compressor is to prevent the #1 rookie bug: <strong>forcing 1080p at a bitrate that can only sustain 720p or 540p</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Resolution (16:9)</th>
+<th style="text-align: right;">Pixels/frame</th>
+<th style="text-align: right;">H.264 min bitrate (BPP 0.042, 30 fps)</th>
+<th style="text-align: right;">H.264 min bitrate (60 fps)</th>
+<th style="text-align: right;">HEVC min bitrate (BPP 0.030, 30 fps)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1920×1080 (1080p)</td>
+<td style="text-align: right;">2,073,600</td>
+<td style="text-align: right;"><strong>2,613 kbit/s</strong></td>
+<td style="text-align: right;">5,225 kbit/s</td>
+<td style="text-align: right;"><strong>1,866 kbit/s</strong></td>
+</tr>
+<tr>
+<td>1280×720 (720p)</td>
+<td style="text-align: right;">921,600</td>
+<td style="text-align: right;"><strong>1,161 kbit/s</strong></td>
+<td style="text-align: right;">2,322 kbit/s</td>
+<td style="text-align: right;"><strong>829 kbit/s</strong></td>
+</tr>
+<tr>
+<td>960×540 (540p)</td>
+<td style="text-align: right;">518,400</td>
+<td style="text-align: right;"><strong>653 kbit/s</strong></td>
+<td style="text-align: right;">1,306 kbit/s</td>
+<td style="text-align: right;"><strong>467 kbit/s</strong></td>
+</tr>
+<tr>
+<td>854×480 (480p)</td>
+<td style="text-align: right;">409,920</td>
+<td style="text-align: right;"><strong>516 kbit/s</strong></td>
+<td style="text-align: right;">1,033 kbit/s</td>
+<td style="text-align: right;"><strong>369 kbit/s</strong></td>
+</tr>
+<tr>
+<td>640×360 (360p)</td>
+<td style="text-align: right;">230,400</td>
+<td style="text-align: right;"><strong>290 kbit/s</strong></td>
+<td style="text-align: right;">581 kbit/s</td>
+<td style="text-align: right;"><strong>207 kbit/s</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Notice the <strong>60 fps column</strong>: doubling the frame rate doubles pixels per second, so a 1080p 60 fps clip needs ~5.2 Mbit/s just to maintain 0.042 BPP! If a user records 1080p 60 fps and wants a tiny file, downscaling (or dropping to 30 fps) is essential.</p>
+<figure id="fig-13-2"><img src="../figures/w13_bitrate_budget.svg" alt="Target-size bitrate split and BPP resolution ladder at 30 fps." loading="lazy"><figcaption><b>Figure 13.2</b> — Target-size bitrate split and BPP resolution ladder at 30 fps.</figcaption></figure>
+<h3 id="24-measured-experiment-1-pass-abr-vs-1-pass-vbv-vs-2-pass-vbr">2.4 Measured experiment: 1-pass ABR vs 1-pass VBV vs 2-pass VBR</h3>
+<p>Why do we reserve an 8% margin on Android when MP4 container overhead is only ~1–2%? Because <strong>single-pass rate control cannot see the future</strong>.</p>
+<p>We trimmed our 20-second source clip from <strong>5.0 s to 15.0 s</strong> (so the 10-second window crosses the complexity jump at 10.0 s: 5 s moderate <code>testsrc2</code> followed by 5 s high-detail <code>mandelbrot</code>) and encoded it with FFmpeg 7.1.5 <code>libx264</code> (<code>-preset medium</code>, 128 kbit/s AAC, 2% container margin) at four targets: <strong>2, 4, 6, and 8 MB</strong>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Target</th>
+<th style="text-align: right;">Video bitrate</th>
+<th style="text-align: right;">1-pass ABR (<code>-b:v</code>)</th>
+<th style="text-align: right;">1-pass VBV (<code>-maxrate 1.25×</code>)</th>
+<th style="text-align: right;">2-pass VBR (<code>-pass 1/2</code>)</th>
+<th style="text-align: right;">2-pass PSNR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2.0 MB</td>
+<td style="text-align: right;">1,440 kbit/s</td>
+<td style="text-align: right;">2.09 MB (+4.5%)</td>
+<td style="text-align: right;">1.99 MB (−0.5%)</td>
+<td style="text-align: right;"><strong>1.90 MB (−5.0%)</strong></td>
+<td style="text-align: right;">33.73 dB</td>
+</tr>
+<tr>
+<td style="text-align: right;">4.0 MB</td>
+<td style="text-align: right;">3,008 kbit/s</td>
+<td style="text-align: right;">4.45 MB (<strong>+11.2%</strong>)</td>
+<td style="text-align: right;">4.23 MB (+5.8%)</td>
+<td style="text-align: right;"><strong>4.02 MB (+0.5%)</strong></td>
+<td style="text-align: right;">36.39 dB</td>
+</tr>
+<tr>
+<td style="text-align: right;">6.0 MB</td>
+<td style="text-align: right;">4,576 kbit/s</td>
+<td style="text-align: right;">6.82 MB (<strong>+13.7%</strong>)</td>
+<td style="text-align: right;">6.48 MB (+8.0%)</td>
+<td style="text-align: right;"><strong>6.06 MB (+1.0%)</strong></td>
+<td style="text-align: right;">38.23 dB</td>
+</tr>
+<tr>
+<td style="text-align: right;">8.0 MB</td>
+<td style="text-align: right;">6,144 kbit/s</td>
+<td style="text-align: right;">9.26 MB (<strong>+15.8%</strong>)</td>
+<td style="text-align: right;">8.99 MB (+12.4%)</td>
+<td style="text-align: right;"><strong>7.95 MB (−0.6%)</strong></td>
+<td style="text-align: right;">39.75 dB</td>
+</tr>
+</tbody>
+</table>
+<figure id="fig-13-3"><img src="../figures/w13_rate_accuracy.svg" alt="Measured file-size accuracy for 1-pass ABR, 1-pass VBV, and 2-pass VBR across a scene-complexity jump." loading="lazy"><figcaption><b>Figure 13.3</b> — Measured file-size accuracy for 1-pass ABR, 1-pass VBV, and 2-pass VBR across a scene-complexity jump.</figcaption></figure>
+<p>Look closely at the pattern:
+- <strong>1-pass ABR overshot every single target</strong>, by up to <strong>+15.8%</strong> (9.26 MB for an 8.0 MB budget!). During the easy first 5 seconds, the encoder had no idea a hard fractal zoom was coming at t = 5 s; once complexity spiked, it could not pull the average back in time.
+- <strong>1-pass VBV</strong> (<code>-maxrate 1.25× -bufsize 2×</code>) damped the spike slightly, but still overshot by +5.8% to +12.4% at 4–8 MB.
+- <strong>2-pass VBR</strong> scanned the entire clip in pass 1, saw the complex second half coming, and landed within <strong>±1%</strong> at 4, 6, and 8 MB (and safely under budget at 2 MB).</p>
+<div class="admonition note">
+<p class="admonition-title">Mobile note — hardware MediaCodec encoders are single-pass</p>
+<p>Android's hardware <code>MediaCodec</code> encoders do not expose a two-pass mode like <code>libx264</code>. In a mobile app with a strict upload cap, combine three practical defenses:
+1. Build a <strong>6–10% safety margin</strong> into your bitrate formula (our <code>BitrateBudget</code> defaults to <strong>8%</strong>).
+2. Offer <strong><code>BITRATE_MODE_CBR</code></strong> when staying under a byte ceiling matters more than VBR quality (still verify <code>fileSizeBytes</code> afterward, because vendor CBR implementations vary).
+3. If <code>exportResult.fileSizeBytes &gt; targetBytes</code>, run one <strong>adaptive retry</strong> scaling the video bitrate by <code>0.95 × (targetBytes / actualBytes)</code>.</p>
+</div>
+<h3 id="25-measured-experiment-why-downscaling-beats-starving-1080p">2.5 Measured experiment: why downscaling beats starving 1080p</h3>
+<p>To test our BPP ladder against real measurements, we encoded the same 10-second clip at a fixed tight video bitrate of <strong>1,200 kbit/s</strong> (2-pass <code>libx264</code>, ~1.62 MB total) across five resolutions from 1080p down to 360p, then upscaled every output back to 1920×1080 with bicubic filtering and measured <strong>PSNR</strong> and <strong>SSIM</strong> against the 1080p reference:</p>
+<table>
+<thead>
+<tr>
+<th>Output resolution</th>
+<th style="text-align: right;">BPP at 1,200 kbit/s</th>
+<th style="text-align: right;">Measured MP4 size</th>
+<th style="text-align: right;">PSNR vs 1080p ref</th>
+<th style="text-align: right;">SSIM vs 1080p ref</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1920×1080 (1080p)</td>
+<td style="text-align: right;">0.0193</td>
+<td style="text-align: right;">1.601 MB</td>
+<td style="text-align: right;">32.74 dB</td>
+<td style="text-align: right;">0.9567</td>
+</tr>
+<tr>
+<td><strong>1280×720 (720p)</strong></td>
+<td style="text-align: right;"><strong>0.0434</strong></td>
+<td style="text-align: right;"><strong>1.622 MB</strong></td>
+<td style="text-align: right;"><strong>33.23 dB (+0.49)</strong></td>
+<td style="text-align: right;"><strong>0.9625 (+0.0058)</strong></td>
+</tr>
+<tr>
+<td>960×540 (540p)</td>
+<td style="text-align: right;">0.0772</td>
+<td style="text-align: right;">1.622 MB</td>
+<td style="text-align: right;">32.72 dB</td>
+<td style="text-align: right;">0.9598</td>
+</tr>
+<tr>
+<td>854×480 (480p)</td>
+<td style="text-align: right;">0.0976</td>
+<td style="text-align: right;">1.621 MB</td>
+<td style="text-align: right;">32.23 dB</td>
+<td style="text-align: right;">0.9561</td>
+</tr>
+<tr>
+<td>640×360 (360p)</td>
+<td style="text-align: right;">0.1736</td>
+<td style="text-align: right;">1.622 MB</td>
+<td style="text-align: right;">31.46 dB</td>
+<td style="text-align: right;">0.9491</td>
+</tr>
+</tbody>
+</table>
+<figure id="fig-13-4"><img src="../figures/w13_res_vs_quality.svg" alt="Measured PSNR and SSIM versus resolution at a fixed 1,200 kbit/s video bitrate." loading="lazy"><figcaption><b>Figure 13.4</b> — Measured PSNR and SSIM versus resolution at a fixed 1,200 kbit/s video bitrate.</figcaption></figure>
+<p>Look at that peak: <strong>720p beats 1080p on both PSNR (+0.49 dB) and SSIM (+0.0058)</strong> even after being upscaled back to 1080p! At 1080p (BPP = 0.0193), the encoder has 2.25× as many pixels per frame as 720p, so it must crank QP way up—creating blocking, ringing, and smeared motion that damage the picture more than clean downscaling to 720p (BPP = 0.0434) does. Below 720p (480p, 360p), spatial blur from downscaling outweighs the cleaner quantization, so quality falls off again. Even <strong>540p</strong> still beat 1080p on SSIM (0.9598 vs 0.9567)!</p>
+<hr />
+<h2 id="3-the-media3-transformer-api-in-depth">3. The Media3 Transformer API in depth</h2>
+<p>Every class, method, and constant below is verified against <strong>Jetpack Media3 1.11.2</strong> (December 2026).</p>
+<h3 id="31-gradle-dependencies">3.1 Gradle dependencies</h3>
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">media3Version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"1.11.2"</span>
+<span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"androidx.media3:media3-transformer:</span><span class="si">$</span><span class="n">media3Version</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"androidx.media3:media3-effect:</span><span class="si">$</span><span class="n">media3Version</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"androidx.media3:media3-common:</span><span class="si">$</span><span class="n">media3Version</span><span class="s">"</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Many Transformer APIs are annotated <code>@UnstableApi</code>. That does <strong>not</strong> mean the library is buggy—it means minor Media3 releases may rename or refine those methods. Opt in cleanly on your wrapper class with <code>@OptIn(UnstableApi::class)</code> (imported from <code>androidx.annotation.OptIn</code>).</p>
+<h3 id="32-the-four-layer-editing-model">3.2 The four-layer editing model</h3>
+<p>Media3 cleanly separates <em>what</em> you are editing from <em>how</em> you are encoding it:</p>
+<ol>
+<li><strong><code>MediaItem</code></strong> — identifies the source URI and optional <strong><code>MediaItem.ClippingConfiguration</code></strong> (<code>setStartPositionMs</code>, <code>setEndPositionMs</code>).</li>
+<li><strong><code>EditedMediaItem</code></strong> — wraps a <code>MediaItem</code> with per-item edits: <code>setRemoveAudio(true)</code>, <code>setRemoveVideo(true)</code>, and <code>setEffects(Effects(audioProcessors, videoEffects))</code>.
+   - For resolution scaling, <code>media3-effect</code> provides <strong><code>Presentation</code></strong>:<ul>
+<li><code>Presentation.createForShortSide(720)</code> — scales so the shorter edge is 720 px while preserving aspect ratio. This handles both landscape (1920×1080 → 1280×720) and portrait phone clips (1080×1920 → 720×1280) automatically!</li>
+<li><code>Presentation.createForHeight(720)</code> or <code>Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)</code> (also <code>LAYOUT_SCALE_TO_FIT_WITH_CROP</code> and <code>LAYOUT_STRETCH_TO_FIT</code>).</li>
+</ul>
+</li>
+<li><strong><code>EditedMediaItemSequence</code></strong> — an ordered list of <code>EditedMediaItem</code>s (for concatenating multiple clips). For a single clip, use the factory <strong><code>EditedMediaItemSequence.withAudioAndVideoFrom(listOf(editedItem))</code></strong> (or <code>withVideoFrom(...)</code> when stripping audio).</li>
+<li><strong><code>Composition</code></strong> — holds one or more parallel sequences plus global settings, notably <strong><code>setHdrMode(...)</code></strong> (Section 4.2). Wrapping even a single clip in a <code>Composition</code> lets you control HDR tone-mapping explicitly.</li>
+</ol>
+<h3 id="33-controlling-bitrate-codec-and-hardware-fallback">3.3 Controlling bitrate, codec, and hardware fallback</h3>
+<p><code>Transformer.Builder</code> sets the output MIME types (<code>setVideoMimeType(MimeTypes.VIDEO_H264)</code> or <code>VIDEO_H265</code>, <code>setAudioMimeType(MimeTypes.AUDIO_AAC)</code>), while fine-grained encoder configuration lives on <strong><code>DefaultEncoderFactory</code></strong>:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">videoSettings</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">VideoEncoderSettings</span><span class="p">.</span><span class="na">Builder</span><span class="p">()</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setBitrate</span><span class="p">(</span><span class="n">plan</span><span class="p">.</span><span class="na">videoBitrateBps</span><span class="p">)</span><span class="w">                                    </span><span class="c1">// target bits/s</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setBitrateMode</span><span class="p">(</span><span class="n">MediaCodecInfo</span><span class="p">.</span><span class="na">EncoderCapabilities</span><span class="p">.</span><span class="na">BITRATE_MODE_VBR</span><span class="p">)</span><span class="w"> </span><span class="c1">// or BITRATE_MODE_CBR</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setiFrameIntervalSeconds</span><span class="p">(</span><span class="m">2.0f</span><span class="p">)</span><span class="w">                                      </span><span class="c1">// keyframe every 2 s</span>
+<span class="w">    </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">audioSettings</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AudioEncoderSettings</span><span class="p">.</span><span class="na">Builder</span><span class="p">()</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setBitrate</span><span class="p">(</span><span class="n">plan</span><span class="p">.</span><span class="na">audioBitrateBps</span><span class="p">)</span><span class="w">                                    </span><span class="c1">// e.g. 128_000</span>
+<span class="w">    </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">encoderFactory</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DefaultEncoderFactory</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setEnableFallback</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span><span class="w">                                             </span><span class="c1">// default true: align dims / adjust</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setRequestedVideoEncoderSettings</span><span class="p">(</span><span class="n">videoSettings</span><span class="p">)</span>
+<span class="w">    </span><span class="p">.</span><span class="na">setRequestedAudioEncoderSettings</span><span class="p">(</span><span class="n">audioSettings</span><span class="p">)</span>
+<span class="w">    </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+</code></pre></div>
+<p><strong>Why <code>setEnableFallback(true)</code> is your friend:</strong> many mobile hardware encoders reject odd or non-16-aligned dimensions (such as 854×480) or an unsupported profile/bitrate combination. With fallback enabled (the default), <code>DefaultEncoderFactory</code> adjusts dimensions or encoder parameters to a supported configuration instead of failing the export. Media3 1.11.2 also provides <code>setEnableCodecDbLite(boolean)</code> to apply Google's lightweight device-specific encoder recommendations, and <code>Transformer.Builder.setPortraitEncodingEnabled(boolean)</code> to control whether portrait clips are encoded natively in portrait vs rotated landscape.</p>
+<h3 id="34-starting-polling-progress-and-reading-the-result">3.4 Starting, polling progress, and reading the result</h3>
+<p><code>Transformer</code> enforces <strong>single-threaded access</strong> on its configured <code>Looper</code> (by default <code>Looper.getMainLooper()</code>). All calls—<code>start()</code>, <code>getProgress()</code>, <code>cancel()</code>—and all <code>Transformer.Listener</code> callbacks run on that same <code>Looper</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">progressHolder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ProgressHolder</span><span class="p">()</span>
+<span class="k">when</span><span class="w"> </span><span class="p">(</span><span class="n">transformer</span><span class="p">.</span><span class="na">getProgress</span><span class="p">(</span><span class="n">progressHolder</span><span class="p">))</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">Transformer</span><span class="p">.</span><span class="na">PROGRESS_STATE_AVAILABLE</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">updateUi</span><span class="p">(</span><span class="n">progressHolder</span><span class="p">.</span><span class="na">progress</span><span class="p">)</span><span class="w"> </span><span class="c1">// 0..100</span>
+<span class="w">    </span><span class="n">Transformer</span><span class="p">.</span><span class="na">PROGRESS_STATE_WAITING_FOR_AVAILABILITY</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">showIndeterminate</span><span class="p">()</span>
+<span class="w">    </span><span class="n">Transformer</span><span class="p">.</span><span class="na">PROGRESS_STATE_UNAVAILABLE</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">showIndeterminate</span><span class="p">()</span>
+<span class="w">    </span><span class="n">Transformer</span><span class="p">.</span><span class="na">PROGRESS_STATE_NOT_STARTED</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">stopPolling</span><span class="p">()</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>When the export succeeds, <code>Transformer.Listener.onCompleted(composition, exportResult)</code> delivers an <strong><code>ExportResult</code></strong> with full diagnostics:</p>
+<table>
+<thead>
+<tr>
+<th><code>ExportResult</code> field</th>
+<th>What it tells you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fileSizeBytes</code></td>
+<td>Actual output MP4 size in bytes—compare directly against your target!</td>
+</tr>
+<tr>
+<td><code>approximateDurationMs</code></td>
+<td>Output duration in ms</td>
+</tr>
+<tr>
+<td><code>width</code>, <code>height</code></td>
+<td>Final encoded dimensions (shows if fallback aligned them)</td>
+</tr>
+<tr>
+<td><code>averageVideoBitrate</code>, <code>averageAudioBitrate</code></td>
+<td>Actual average bitrates achieved (bits/s)</td>
+</tr>
+<tr>
+<td><code>videoEncoderName</code>, <code>audioEncoderName</code></td>
+<td>Exact <code>MediaCodec</code> name used (e.g. <code>c2.qti.avc.encoder</code>), or <code>null</code> if transmuxed</td>
+</tr>
+<tr>
+<td><code>videoConversionProcess</code>, <code>audioConversionProcess</code></td>
+<td><code>CONVERSION_PROCESS_TRANSCODED</code> (1), <code>TRANSMUXED</code> (2), <code>TRANSMUXED_AND_TRANSCODED</code> (3), or <code>NA</code> (0)</td>
+</tr>
+<tr>
+<td><code>optimizationResult</code></td>
+<td>Whether trim optimization succeeded (<code>OPTIMIZATION_SUCCEEDED = 1</code>) or why it was skipped</td>
+</tr>
+<tr>
+<td><code>colorInfo</code></td>
+<td>Output color space, range, and transfer function (check after HDR→SDR tone-mapping!)</td>
+</tr>
+</tbody>
+</table>
+<p>On failure, <code>onError(composition, exportResult, exportException)</code> hands you an <strong><code>ExportException</code></strong> with <code>errorCode</code> and <code>errorCodeName</code>:
+- <strong>2001–2007 (IO):</strong> <code>ERROR_CODE_IO_FILE_NOT_FOUND</code> (2005), <code>ERROR_CODE_IO_NO_PERMISSION</code> (2006), network timeouts/HTTP errors.
+- <strong>3001–3003 (Decode):</strong> <code>ERROR_CODE_DECODER_INIT_FAILED</code> (3001), <code>ERROR_CODE_DECODING_FAILED</code> (3002), <code>ERROR_CODE_DECODING_FORMAT_UNSUPPORTED</code> (3003).
+- <strong>4001–4003 (Encode):</strong> <code>ERROR_CODE_ENCODER_INIT_FAILED</code> (4001), <code>ERROR_CODE_ENCODING_FAILED</code> (4002), <code>ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED</code> (4003).
+- <strong>6001 (Audio):</strong> <code>ERROR_CODE_AUDIO_PROCESSING_FAILED</code> (6001).</p>
+<hr />
+<h2 id="4-trimming-optimization-and-hdr-to-sdr-tone-mapping">4. Trimming, optimization, and HDR-to-SDR tone-mapping</h2>
+<h3 id="41-three-ways-to-trim-mid-gop">4.1 Three ways to trim mid-GOP</h3>
+<p>Suppose a 20-second clip has keyframes every 2 seconds (at 0, 2, 4, 6, 8, … s) and the user trims from <strong>5.0 s to 15.0 s</strong>. Because 5.0 s falls in the middle of a GOP (frames between 4.0 s and 6.0 s depend on the keyframe at 4.0 s), you have three choices:</p>
+<ol>
+<li><strong>Keyframe-snapped remux / MP4 edit list (<code>experimentalSetMp4EditListTrimEnabled(true)</code>):</strong>
+   Copies compressed samples starting at the keyframe <em>before</em> the cut (4.0 s) and writes an MP4 <code>elst</code> edit list instructing players to skip 4.0→5.0 s during playback.
+   - <strong>Measured time:</strong> <strong>0.14 s</strong> (instant!).
+   - <strong>Two big caveats:</strong> (a) some players ignore MP4 edit lists and visibly play from 4.0 s; (b) <strong>privacy hazard</strong>—the "deleted" frames from 4.0→5.0 s remain physically inside the MP4 file! Never use edit-list trimming when a user expects sensitive footage before the cut point to be permanently erased.</li>
+<li><strong>Full re-encode:</strong>
+   Decodes from 4.0 s, discards 4.0→5.0 s, and re-encodes the entire 5.0→15.0 s clip.
+   - <strong>Measured time:</strong> <strong>5.84 s</strong> (42× slower than remux).
+   - <strong>When to use:</strong> always required when you are <em>also</em> scaling, changing codec, tone-mapping, or compressing to a lower target bitrate.</li>
+<li><strong>Trim optimization (<code>experimentalSetTrimOptimizationEnabled(true)</code>):</strong>
+   The hybrid fast path for <strong>trim-only</strong> exports. Transformer decodes and re-encodes <em>only</em> the partial GOP from <strong>5.0 s to the next keyframe at 6.0 s</strong>, then <strong>transmuxes</strong> the remaining 6.0→15.0 s directly!
+   - <strong>Measured time:</strong> <strong>0.98 s</strong> (0.855 s to re-encode 1 s + 0.125 s to copy 9 s) — <strong>6.0× faster</strong> than a full re-encode, completely frame-accurate, and <strong>zero hidden pre-roll frames</strong>!
+   - Check <code>ExportResult.optimizationResult</code> afterward: <code>OPTIMIZATION_SUCCEEDED</code> (1) confirms the hybrid path ran; if you also asked for a target bitrate or downscale, Transformer cleanly falls back to full transcode and reports <code>OPTIMIZATION_ABANDONED_TRIM_AND_TRANSCODING_TRANSFORMATION_REQUESTED</code> (3).</li>
+</ol>
+<figure id="fig-13-5"><img src="../figures/w13_trim_modes.svg" alt="Three mid-GOP trim strategies and measured wall-clock times." loading="lazy"><figcaption><b>Figure 13.5</b> — Three mid-GOP trim strategies and measured wall-clock times.</figcaption></figure>
+<h3 id="42-hdr-handling-and-hdr-to-sdr-tone-mapping">4.2 HDR handling and HDR-to-SDR tone-mapping</h3>
+<p>Modern Android and iOS cameras frequently shoot 10-bit <strong>HLG</strong> or <strong>HDR10 (PQ)</strong> video with BT.2020 color primaries. If your compressor re-encodes an HDR clip into 8-bit SDR H.264 without tone-mapping, the result looks flat, grey, and washed out (the exact transfer/primaries mismatch you diagnosed in Week 3).</p>
+<p>Media3 <code>Composition.Builder.setHdrMode(...)</code> gives you four explicit modes:</p>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th style="text-align: right;">Value</th>
+<th>Behavior &amp; when to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Composition.HDR_MODE_KEEP_HDR</code></td>
+<td style="text-align: right;">0</td>
+<td>Processes 10-bit HDR end-to-end (automatically falls back to OpenGL tone-mapping if the device cannot encode HDR). Use for HEVC 10-bit HDR sharing.</td>
+</tr>
+<tr>
+<td><code>Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_MEDIACODEC</code></td>
+<td style="text-align: right;">1</td>
+<td>Uses the <code>MediaCodec</code> decoder's built-in hardware tone-mapper (device-dependent).</td>
+</tr>
+<tr>
+<td><code>Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL</code></td>
+<td style="text-align: right;">2</td>
+<td>Tone-maps HDR → SDR BT.709 in Media3's OpenGL shader pipeline. <strong>Widest device support and most consistent output</strong>—the best default for an SDR H.264 compressor!</td>
+</tr>
+<tr>
+<td><code>Composition.HDR_MODE_EXPERIMENTAL_FORCE_INTERPRET_HDR_AS_SDR</code></td>
+<td style="text-align: right;">3</td>
+<td>Ignores HDR transfer metadata—produces washed-out colors. Avoid in production.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="5-the-ios-counterpart-avassetexportsession-vs-avassetwriter">5. The iOS counterpart: <code>AVAssetExportSession</code> vs <code>AVAssetWriter</code></h2>
+<p>On iOS, Apple divides the responsibilities of Media3 <code>Transformer</code> across two AVFoundation layers:</p>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Android (Media3 1.11.2)</th>
+<th>iOS (AVFoundation)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quick preset export + trim + faststart</td>
+<td><code>Transformer</code> + <code>ClippingConfiguration</code></td>
+<td><code>AVAssetExportSession</code> (<code>timeRange</code>, <code>shouldOptimizeForNetworkUse = true</code>)</td>
+</tr>
+<tr>
+<td>Target file-size cap</td>
+<td><code>BitrateBudget</code> + <code>VideoEncoderSettings.setBitrate</code></td>
+<td><code>session.fileLengthLimit</code> (preset-bound) or <code>AVAssetReader</code> + <code>AVAssetWriter</code></td>
+</tr>
+<tr>
+<td>Exact bitrate, GOP, profile, scaling</td>
+<td><code>DefaultEncoderFactory</code> + <code>Presentation</code></td>
+<td><code>AVAssetWriterInput</code> with <code>AVVideoCompressionPropertiesKey</code> (<code>AVVideoAverageBitRateKey</code>, <code>AVVideoMaxKeyFrameIntervalKey</code>)</td>
+</tr>
+<tr>
+<td>Lossless trim / transmux</td>
+<td><code>Transformer</code> (automatic transmux)</td>
+<td><code>AVAssetExportPresetPassthrough</code></td>
+</tr>
+<tr>
+<td>HDR → SDR tone-mapping</td>
+<td><code>Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL</code></td>
+<td><code>AVVideoComposition</code> + SDR <code>AVVideoColorPropertiesKey</code> (BT.709)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="51-avassetexportsession-simple-preset-driven">5.1 <code>AVAssetExportSession</code>: simple, preset-driven</h3>
+<p><code>AVAssetExportSession</code> takes a preset (e.g. <code>AVAssetExportPreset1280x720</code> or <code>AVAssetExportPresetHEVC1920x1080</code>), a <code>timeRange</code>, <code>shouldOptimizeForNetworkUse = true</code> (puts <code>moov</code> at the front of the MP4, equivalent to FFmpeg <code>-movflags +faststart</code>), and an optional <strong><code>fileLengthLimit</code></strong> (in bytes). Because presets fix the encoder's rough quality curve, <code>AVAssetExportSession</code> does <strong>not</strong> accept an arbitrary <code>AVVideoAverageBitRateKey</code>; if the preset cannot fit inside <code>fileLengthLimit</code>, the export may truncate or fail.</p>
+<h3 id="52-avassetreader-avassetwriter-exact-target-size-control">5.2 <code>AVAssetReader</code> + <code>AVAssetWriter</code>: exact target-size control</h3>
+<p>To implement the exact same Mini-project 3 target-size compressor on iOS, pair <strong><code>AVAssetReader</code></strong> with <strong><code>AVAssetWriter</code></strong> and feed our platform-independent <code>BitrateBudget</code> outputs into <code>AVVideoCompressionPropertiesKey</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// iOS AVAssetWriter video settings sketch (exact target-size bitrate control)</span>
+<span class="kd">let</span><span class="w"> </span><span class="nv">videoSettings</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="nb">String</span><span class="p">:</span><span class="w"> </span><span class="nb">Any</span><span class="p">]</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="n">AVVideoCodecKey</span><span class="p">:</span><span class="w"> </span><span class="n">AVVideoCodecType</span><span class="p">.</span><span class="n">h264</span><span class="p">,</span>
+<span class="w">    </span><span class="n">AVVideoWidthKey</span><span class="p">:</span><span class="w"> </span><span class="mi">1280</span><span class="p">,</span>
+<span class="w">    </span><span class="n">AVVideoHeightKey</span><span class="p">:</span><span class="w"> </span><span class="mi">720</span><span class="p">,</span>
+<span class="w">    </span><span class="n">AVVideoCompressionPropertiesKey</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">        </span><span class="n">AVVideoAverageBitRateKey</span><span class="p">:</span><span class="w"> </span><span class="mi">1_376_000</span><span class="p">,</span><span class="w">      </span><span class="c1">// from the same BitrateBudget formula</span>
+<span class="w">        </span><span class="n">AVVideoMaxKeyFrameIntervalKey</span><span class="p">:</span><span class="w"> </span><span class="mi">60</span><span class="p">,</span><span class="w">        </span><span class="c1">// 2 s GOP at 30 fps</span>
+<span class="w">        </span><span class="n">AVVideoProfileLevelKey</span><span class="p">:</span><span class="w"> </span><span class="n">AVVideoProfileLevelH264HighAutoLevel</span>
+<span class="w">    </span><span class="p">]</span>
+<span class="p">]</span>
+<span class="kd">let</span><span class="w"> </span><span class="nv">writerInput</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="bp">AVAssetWriterInput</span><span class="p">(</span><span class="n">mediaType</span><span class="p">:</span><span class="w"> </span><span class="p">.</span><span class="n">video</span><span class="p">,</span><span class="w"> </span><span class="n">outputSettings</span><span class="p">:</span><span class="w"> </span><span class="n">videoSettings</span><span class="p">)</span>
+</code></pre></div>
+<p>Notice how clean the mental model is: the <strong>compression math</strong> (target bytes → usable bitrate → audio split → BPP resolution ladder) is identical on Linux (FFmpeg), Android (Media3 <code>Transformer</code>), and iOS (<code>AVAssetWriter</code>).</p>
+<hr />
+<h2 id="6-hands-on-exercises-mini-project-3">6. Hands-on exercises (Mini-project 3)</h2>
+<h3 id="exercise-a-two-complexity-test-clip-ffmpeg-target-size-reference-linux">Exercise A — Two-complexity test clip &amp; FFmpeg target-size reference (Linux)</h3>
+<p>Create a folder <code>~/week13-lab</code> and generate the 20-second 1080p 30 fps test clip (2-second GOP, complexity jump at t = 10 s):</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>~/week13-lab<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>~/week13-lab
+
+ffmpeg<span class="w"> </span>-y<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-f<span class="w"> </span>lavfi<span class="w"> </span>-i<span class="w"> </span><span class="s2">"testsrc2=s=1920x1080:r=30:d=10,format=yuv420p"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-f<span class="w"> </span>lavfi<span class="w"> </span>-i<span class="w"> </span><span class="s2">"mandelbrot=s=1920x1080:r=30:end_scale=0.05:outer=normalized_iteration_count,trim=duration=10,setpts=PTS-STARTPTS,format=yuv420p"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-f<span class="w"> </span>lavfi<span class="w"> </span>-i<span class="w"> </span><span class="s2">"sine=f=440:r=48000:d=20,aformat=channel_layouts=stereo"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-filter_complex<span class="w"> </span><span class="s2">"[0:v][1:v]concat=n=2:v=1:a=0[v]"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-map<span class="w"> </span><span class="s2">"[v]"</span><span class="w"> </span>-map<span class="w"> </span><span class="s2">"2:a"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-c:v<span class="w"> </span>libx264<span class="w"> </span>-preset<span class="w"> </span>medium<span class="w"> </span>-crf<span class="w"> </span><span class="m">16</span><span class="w"> </span>-g<span class="w"> </span><span class="m">60</span><span class="w"> </span>-keyint_min<span class="w"> </span><span class="m">60</span><span class="w"> </span>-sc_threshold<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-c:a<span class="w"> </span>aac<span class="w"> </span>-b:a<span class="w"> </span>192k<span class="w"> </span>-movflags<span class="w"> </span>+faststart<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>source_1080p.mp4
+
+ffprobe<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-show_entries<span class="w"> </span><span class="nv">format</span><span class="o">=</span>duration,size,bit_rate<span class="w"> </span>-of<span class="w"> </span><span class="nv">default</span><span class="o">=</span><span class="nv">nw</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>source_1080p.mp4
+</code></pre></div>
+<p><strong>Expected (measured with FFmpeg 7.1.5):</strong> <code>duration=20.000000</code>, <code>size≈43700000</code> (~43.7 MB), <code>bit_rate≈17480000</code> (~17.5 Mbit/s).</p>
+<p>Now save this reusable 2-pass target-size compressor script as <code>compress_ref.py</code> and run it on the 5→15 s window at 4.0 MB and 2.0 MB:</p>
+<div class="highlight"><pre><span></span><code><span class="ch">#!/usr/bin/env python3</span>
+<span class="sd">"""Reference Linux 2-pass target-size trimmer &amp; compressor (Mini-project 3)."""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">argparse</span><span class="o">,</span><span class="w"> </span><span class="nn">json</span><span class="o">,</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">subprocess</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">probe</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">check_output</span><span class="p">([</span><span class="s2">"ffprobe"</span><span class="p">,</span> <span class="s2">"-v"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">,</span> <span class="s2">"-show_streams"</span><span class="p">,</span> <span class="s2">"-of"</span><span class="p">,</span> <span class="s2">"json"</span><span class="p">,</span> <span class="n">path</span><span class="p">])</span>
+    <span class="n">v</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">s</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">out</span><span class="p">)[</span><span class="s2">"streams"</span><span class="p">]</span> <span class="k">if</span> <span class="n">s</span><span class="p">[</span><span class="s2">"codec_type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"video"</span><span class="p">)</span>
+    <span class="n">r_num</span><span class="p">,</span> <span class="n">r_den</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="n">v</span><span class="p">[</span><span class="s2">"avg_frame_rate"</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">[</span><span class="s2">"width"</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">[</span><span class="s2">"height"</span><span class="p">]),</span> <span class="n">r_num</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">r_den</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+    <span class="n">ap</span> <span class="o">=</span> <span class="n">argparse</span><span class="o">.</span><span class="n">ArgumentParser</span><span class="p">()</span>
+    <span class="n">ap</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"input"</span><span class="p">);</span> <span class="n">ap</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"output"</span><span class="p">)</span>
+    <span class="n">ap</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--start"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="nb">float</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">ap</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--duration"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="nb">float</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">ap</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--target-mb"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="nb">float</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">ap</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--one-pass"</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s2">"store_true"</span><span class="p">)</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="n">ap</span><span class="o">.</span><span class="n">parse_args</span><span class="p">()</span>
+
+    <span class="n">w</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">fps</span> <span class="o">=</span> <span class="n">probe</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">input</span><span class="p">)</span>
+    <span class="n">margin</span> <span class="o">=</span> <span class="mf">0.02</span>
+    <span class="n">total_kbps</span> <span class="o">=</span> <span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">target_mb</span> <span class="o">*</span> <span class="mf">8000.0</span> <span class="o">/</span> <span class="n">args</span><span class="o">.</span><span class="n">duration</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">margin</span><span class="p">)</span>
+    <span class="n">a_kbps</span> <span class="o">=</span> <span class="mi">64</span> <span class="k">if</span> <span class="n">total_kbps</span> <span class="o">&lt;</span> <span class="mi">600</span> <span class="k">else</span> <span class="p">(</span><span class="mi">96</span> <span class="k">if</span> <span class="n">total_kbps</span> <span class="o">&lt;</span> <span class="mi">1500</span> <span class="k">else</span> <span class="mi">128</span><span class="p">)</span>
+    <span class="n">v_kbps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">250</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">total_kbps</span> <span class="o">-</span> <span class="n">a_kbps</span><span class="p">)))</span>
+
+    <span class="c1"># BPP resolution ladder (H.264 floor = 0.042)</span>
+    <span class="n">src_short</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">h</span><span class="p">);</span> <span class="n">aspect</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">h</span><span class="p">)</span> <span class="o">/</span> <span class="n">src_short</span>
+    <span class="n">out_short</span> <span class="o">=</span> <span class="mi">360</span>
+    <span class="k">for</span> <span class="n">cand</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">1080</span><span class="p">,</span> <span class="mi">720</span><span class="p">,</span> <span class="mi">540</span><span class="p">,</span> <span class="mi">480</span><span class="p">,</span> <span class="mi">360</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">cand</span> <span class="o">&gt;</span> <span class="n">src_short</span><span class="p">:</span> <span class="k">continue</span>
+        <span class="n">long_side</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">((</span><span class="n">cand</span> <span class="o">*</span> <span class="n">aspect</span><span class="p">)</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">))</span> <span class="o">*</span> <span class="mi">2</span>
+        <span class="n">bpp</span> <span class="o">=</span> <span class="p">(</span><span class="n">v_kbps</span> <span class="o">*</span> <span class="mf">1000.0</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">cand</span> <span class="o">*</span> <span class="n">long_side</span> <span class="o">*</span> <span class="n">fps</span><span class="p">)</span>
+        <span class="n">out_short</span> <span class="o">=</span> <span class="n">cand</span>
+        <span class="k">if</span> <span class="n">bpp</span> <span class="o">&gt;=</span> <span class="mf">0.042</span><span class="p">:</span> <span class="k">break</span>
+    <span class="n">scale_filter</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"scale=-2:</span><span class="si">{</span><span class="n">out_short</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">w</span> <span class="o">&gt;=</span> <span class="n">h</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"scale=</span><span class="si">{</span><span class="n">out_short</span><span class="si">}</span><span class="s2">:-2"</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Plan: </span><span class="si">{</span><span class="n">out_short</span><span class="si">}</span><span class="s2">p, v=</span><span class="si">{</span><span class="n">v_kbps</span><span class="si">}</span><span class="s2">k, a=</span><span class="si">{</span><span class="n">a_kbps</span><span class="si">}</span><span class="s2">k, filter=</span><span class="si">{</span><span class="n">scale_filter</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">base</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"ffmpeg"</span><span class="p">,</span> <span class="s2">"-y"</span><span class="p">,</span> <span class="s2">"-v"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">,</span> <span class="s2">"-ss"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">start</span><span class="p">),</span> <span class="s2">"-i"</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">input</span><span class="p">,</span> <span class="s2">"-t"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">duration</span><span class="p">),</span>
+            <span class="s2">"-vf"</span><span class="p">,</span> <span class="n">scale_filter</span><span class="p">,</span> <span class="s2">"-c:v"</span><span class="p">,</span> <span class="s2">"libx264"</span><span class="p">,</span> <span class="s2">"-preset"</span><span class="p">,</span> <span class="s2">"medium"</span><span class="p">,</span> <span class="s2">"-b:v"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">v_kbps</span><span class="si">}</span><span class="s2">k"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">args</span><span class="o">.</span><span class="n">one_pass</span><span class="p">:</span>
+        <span class="n">subprocess</span><span class="o">.</span><span class="n">check_call</span><span class="p">(</span><span class="n">base</span> <span class="o">+</span> <span class="p">[</span><span class="s2">"-c:a"</span><span class="p">,</span> <span class="s2">"aac"</span><span class="p">,</span> <span class="s2">"-b:a"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a_kbps</span><span class="si">}</span><span class="s2">k"</span><span class="p">,</span> <span class="s2">"-movflags"</span><span class="p">,</span> <span class="s2">"+faststart"</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">output</span><span class="p">])</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">subprocess</span><span class="o">.</span><span class="n">check_call</span><span class="p">(</span><span class="n">base</span> <span class="o">+</span> <span class="p">[</span><span class="s2">"-pass"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">,</span> <span class="s2">"-an"</span><span class="p">,</span> <span class="s2">"-f"</span><span class="p">,</span> <span class="s2">"null"</span><span class="p">,</span> <span class="s2">"/dev/null"</span><span class="p">])</span>
+        <span class="n">subprocess</span><span class="o">.</span><span class="n">check_call</span><span class="p">(</span><span class="n">base</span> <span class="o">+</span> <span class="p">[</span><span class="s2">"-pass"</span><span class="p">,</span> <span class="s2">"2"</span><span class="p">,</span> <span class="s2">"-c:a"</span><span class="p">,</span> <span class="s2">"aac"</span><span class="p">,</span> <span class="s2">"-b:a"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a_kbps</span><span class="si">}</span><span class="s2">k"</span><span class="p">,</span> <span class="s2">"-movflags"</span><span class="p">,</span> <span class="s2">"+faststart"</span><span class="p">,</span> <span class="n">args</span><span class="o">.</span><span class="n">output</span><span class="p">])</span>
+    <span class="n">actual_mb</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">getsize</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">output</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e6</span>
+    <span class="n">err</span> <span class="o">=</span> <span class="p">(</span><span class="n">actual_mb</span> <span class="o">-</span> <span class="n">args</span><span class="o">.</span><span class="n">target_mb</span><span class="p">)</span> <span class="o">/</span> <span class="n">args</span><span class="o">.</span><span class="n">target_mb</span> <span class="o">*</span> <span class="mf">100.0</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Result: </span><span class="si">{</span><span class="n">actual_mb</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> MB (</span><span class="si">{</span><span class="n">err</span><span class="si">:</span><span class="s2">+.1f</span><span class="si">}</span><span class="s2">% vs </span><span class="si">{</span><span class="n">args</span><span class="o">.</span><span class="n">target_mb</span><span class="si">}</span><span class="s2"> MB target)"</span><span class="p">)</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">main</span><span class="p">()</span>
+</code></pre></div>
+<p>Run both modes on the 4.0 MB target and compare:</p>
+<div class="highlight"><pre><span></span><code>python3<span class="w"> </span>compress_ref.py<span class="w"> </span>source_1080p.mp4<span class="w"> </span>out_4mb_1p.mp4<span class="w"> </span>--start<span class="w"> </span><span class="m">5</span><span class="w"> </span>--duration<span class="w"> </span><span class="m">10</span><span class="w"> </span>--target-mb<span class="w"> </span><span class="m">4</span>.0<span class="w"> </span>--one-pass
+python3<span class="w"> </span>compress_ref.py<span class="w"> </span>source_1080p.mp4<span class="w"> </span>out_4mb_2p.mp4<span class="w"> </span>--start<span class="w"> </span><span class="m">5</span><span class="w"> </span>--duration<span class="w"> </span><span class="m">10</span><span class="w"> </span>--target-mb<span class="w"> </span><span class="m">4</span>.0
+</code></pre></div>
+<p><strong>Expected (measured):</strong> 1-pass lands around <strong>4.45 MB (+11.2%)</strong>, while 2-pass lands around <strong>4.02 MB (+0.5%)</strong>.</p>
+<ul>
+<li>[ ] Generated <code>source_1080p.mp4</code> and verified duration, size, and bitrate with <code>ffprobe</code>.</li>
+<li>[ ] Ran <code>compress_ref.py</code> in 1-pass vs 2-pass mode and observed the scene-complexity overshoot.</li>
+</ul>
+<hr />
+<h3 id="exercise-b-measure-the-resolution-sweet-spot-at-1200-kbits-linux">Exercise B — Measure the resolution sweet spot at 1,200 kbit/s (Linux)</h3>
+<p>Encode the same 10-second window at <strong>1,200 kbit/s</strong> video in 1080p, 720p, and 480p, then measure PSNR and SSIM against a high-quality 10-second reference:</p>
+<div class="highlight"><pre><span></span><code>ffmpeg<span class="w"> </span>-y<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-ss<span class="w"> </span><span class="m">5</span><span class="w"> </span>-i<span class="w"> </span>source_1080p.mp4<span class="w"> </span>-t<span class="w"> </span><span class="m">10</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-c:v<span class="w"> </span>libx264<span class="w"> </span>-preset<span class="w"> </span>fast<span class="w"> </span>-crf<span class="w"> </span><span class="m">12</span><span class="w"> </span>-c:a<span class="w"> </span>aac<span class="w"> </span>-b:a<span class="w"> </span>192k<span class="w"> </span>ref_10s.mp4
+
+<span class="k">for</span><span class="w"> </span>pair<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="s2">"1080p 1920 1080"</span><span class="w"> </span><span class="s2">"720p 1280 720"</span><span class="w"> </span><span class="s2">"480p 854 480"</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="nb">set</span><span class="w"> </span>--<span class="w"> </span><span class="nv">$pair</span>
+<span class="w">  </span><span class="nv">label</span><span class="o">=</span><span class="nv">$1</span><span class="p">;</span><span class="w"> </span><span class="nv">w</span><span class="o">=</span><span class="nv">$2</span><span class="p">;</span><span class="w"> </span><span class="nv">h</span><span class="o">=</span><span class="nv">$3</span>
+<span class="w">  </span>ffmpeg<span class="w"> </span>-y<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-ss<span class="w"> </span><span class="m">5</span><span class="w"> </span>-i<span class="w"> </span>source_1080p.mp4<span class="w"> </span>-t<span class="w"> </span><span class="m">10</span><span class="w"> </span>-vf<span class="w"> </span><span class="s2">"scale=</span><span class="si">${</span><span class="nv">w</span><span class="si">}</span><span class="s2">:</span><span class="si">${</span><span class="nv">h</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-c:v<span class="w"> </span>libx264<span class="w"> </span>-preset<span class="w"> </span>medium<span class="w"> </span>-b:v<span class="w"> </span>1200k<span class="w"> </span>-pass<span class="w"> </span><span class="m">1</span><span class="w"> </span>-passlogfile<span class="w"> </span><span class="s2">"pl_</span><span class="si">${</span><span class="nv">label</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>-an<span class="w"> </span>-f<span class="w"> </span>null<span class="w"> </span>/dev/null
+<span class="w">  </span>ffmpeg<span class="w"> </span>-y<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-ss<span class="w"> </span><span class="m">5</span><span class="w"> </span>-i<span class="w"> </span>source_1080p.mp4<span class="w"> </span>-t<span class="w"> </span><span class="m">10</span><span class="w"> </span>-vf<span class="w"> </span><span class="s2">"scale=</span><span class="si">${</span><span class="nv">w</span><span class="si">}</span><span class="s2">:</span><span class="si">${</span><span class="nv">h</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-c:v<span class="w"> </span>libx264<span class="w"> </span>-preset<span class="w"> </span>medium<span class="w"> </span>-b:v<span class="w"> </span>1200k<span class="w"> </span>-pass<span class="w"> </span><span class="m">2</span><span class="w"> </span>-passlogfile<span class="w"> </span><span class="s2">"pl_</span><span class="si">${</span><span class="nv">label</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-c:a<span class="w"> </span>aac<span class="w"> </span>-b:a<span class="w"> </span>128k<span class="w"> </span>-movflags<span class="w"> </span>+faststart<span class="w"> </span><span class="s2">"res_</span><span class="si">${</span><span class="nv">label</span><span class="si">}</span><span class="s2">.mp4"</span>
+<span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"=== </span><span class="si">${</span><span class="nv">label</span><span class="si">}</span><span class="s2"> ==="</span>
+<span class="w">  </span>ffmpeg<span class="w"> </span>-v<span class="w"> </span>info<span class="w"> </span>-i<span class="w"> </span><span class="s2">"res_</span><span class="si">${</span><span class="nv">label</span><span class="si">}</span><span class="s2">.mp4"</span><span class="w"> </span>-i<span class="w"> </span>ref_10s.mp4<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-lavfi<span class="w"> </span><span class="s2">"[0:v]scale=1920:1080:flags=bicubic,split=2[d1][d2];[1:v]split=2[r1][r2];[d1][r1]psnr;[d2][r2]ssim"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>-f<span class="w"> </span>null<span class="w"> </span>-<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s2">"PSNR|SSIM"</span>
+<span class="k">done</span>
+</code></pre></div>
+<p><strong>Expected (measured):</strong> <code>720p</code> (<strong>33.23 dB</strong>, SSIM <strong>0.9625</strong>) beats both <code>1080p</code> (32.74 dB, SSIM 0.9567) and <code>480p</code> (32.23 dB, SSIM 0.9561).</p>
+<ul>
+<li>[ ] Measured PSNR and SSIM for 1080p, 720p, and 480p at 1,200 kbit/s.</li>
+<li>[ ] Confirmed 720p achieves the highest PSNR and SSIM despite upscaling back to 1080p.</li>
+</ul>
+<hr />
+<h3 id="exercise-c-mini-project-3-android-media3-transformer-compressor-kotlin">Exercise C — Mini-project 3: Android Media3 Transformer compressor (Kotlin)</h3>
+<p>Below are the three complete Kotlin files for your Android <strong>Video Trimmer &amp; Compressor</strong> app.</p>
+<div class="admonition note">
+<p class="admonition-title">Build verification note</p>
+<p>All three Kotlin files below were compiled with <strong><code>kotlinc</code> against Android API 36 (<code>android.jar</code>) and the official Jetpack Media3 1.11.2 JARs</strong> with zero errors and zero deprecation warnings. They were <strong>not</strong> executed on a physical Android device during guide preparation, so run them on your phone via <code>adb</code> and inspect the real <code>ExportResult</code> log output.</p>
+</div>
+<h4 id="1-bitratebudgetkt-target-size-bitrate-resolution-planner">1. <code>BitrateBudget.kt</code> — target-size bitrate &amp; resolution planner</h4>
+<div class="highlight"><pre><span></span><code><span class="k">package</span><span class="w"> </span><span class="nn">com.example.compressor</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.math.min</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.math.roundToInt</span>
+
+<span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">CompressionPlan</span><span class="p">(</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">targetBytes</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">durationMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">totalBitrateBps</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">audioBitrateBps</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">videoBitrateBps</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">outputShortSide</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">estimatedBpp</span><span class="p">:</span><span class="w"> </span><span class="kt">Double</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">useHevc</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">warning</span><span class="p">:</span><span class="w"> </span><span class="kt">String?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="p">)</span>
+
+<span class="kd">object</span><span class="w"> </span><span class="nc">BitrateBudget</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">const</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">MIN_VIDEO_BPS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">250</span><span class="n">_000</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">LADDER_SHORT_SIDES</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intArrayOf</span><span class="p">(</span><span class="m">1080</span><span class="p">,</span><span class="w"> </span><span class="m">720</span><span class="p">,</span><span class="w"> </span><span class="m">540</span><span class="p">,</span><span class="w"> </span><span class="m">480</span><span class="p">,</span><span class="w"> </span><span class="m">360</span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">plan</span><span class="p">(</span>
+<span class="w">        </span><span class="n">targetBytes</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">,</span>
+<span class="w">        </span><span class="n">durationMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">,</span>
+<span class="w">        </span><span class="n">sourceWidth</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span>
+<span class="w">        </span><span class="n">sourceHeight</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span>
+<span class="w">        </span><span class="n">fps</span><span class="p">:</span><span class="w"> </span><span class="kt">Double</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">30.0</span><span class="p">,</span>
+<span class="w">        </span><span class="n">includeAudio</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">        </span><span class="n">useHevc</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">        </span><span class="n">marginFraction</span><span class="p">:</span><span class="w"> </span><span class="kt">Double</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.08</span><span class="w"> </span><span class="c1">// ~2% MP4 overhead + ~6% 1-pass HW encoder overshoot</span>
+<span class="w">    </span><span class="p">):</span><span class="w"> </span><span class="n">CompressionPlan</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">require</span><span class="p">(</span><span class="n">targetBytes</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">"targetBytes must be &gt; 0"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">require</span><span class="p">(</span><span class="n">durationMs</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">"durationMs must be &gt; 0"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">require</span><span class="p">(</span><span class="n">sourceWidth</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">sourceHeight</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="s">"source dimensions must be &gt; 0"</span><span class="w"> </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">durationSec</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">durationMs</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000.0</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">usableBits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">targetBytes</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">8.0</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="m">1.0</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">marginFraction</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">totalBps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">usableBits</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">durationSec</span><span class="p">).</span><span class="na">roundToInt</span><span class="p">()</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">audioBps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">when</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="o">!</span><span class="n">includeAudio</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="m">0</span>
+<span class="w">            </span><span class="n">totalBps</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">600</span><span class="n">_000</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="m">64</span><span class="n">_000</span>
+<span class="w">            </span><span class="n">totalBps</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">1</span><span class="n">_500_000</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="m">96</span><span class="n">_000</span>
+<span class="w">            </span><span class="k">else</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="m">128</span><span class="n">_000</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">rawVideoBps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">totalBps</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">audioBps</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">warning</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">rawVideoBps</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">MIN_VIDEO_BPS</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="s">"Budget too tight (</span><span class="si">${</span><span class="n">rawVideoBps</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000</span><span class="si">}</span><span class="s"> kbit/s video); clamping to </span><span class="si">${</span><span class="n">MIN_VIDEO_BPS</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000</span><span class="si">}</span><span class="s"> kbit/s — output may exceed target size."</span>
+<span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">videoBps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rawVideoBps</span><span class="p">.</span><span class="na">coerceAtLeast</span><span class="p">(</span><span class="n">MIN_VIDEO_BPS</span><span class="p">)</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">minBpp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">useHevc</span><span class="p">)</span><span class="w"> </span><span class="m">0.030</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="m">0.042</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">srcShort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">min</span><span class="p">(</span><span class="n">sourceWidth</span><span class="p">,</span><span class="w"> </span><span class="n">sourceHeight</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">aspect</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">maxOf</span><span class="p">(</span><span class="n">sourceWidth</span><span class="p">,</span><span class="w"> </span><span class="n">sourceHeight</span><span class="p">).</span><span class="na">toDouble</span><span class="p">()</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">srcShort</span><span class="p">.</span><span class="na">toDouble</span><span class="p">()</span>
+
+<span class="w">        </span><span class="kd">var</span><span class="w"> </span><span class="nv">chosenShort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LADDER_SHORT_SIDES</span><span class="p">.</span><span class="na">last</span><span class="p">().</span><span class="na">coerceAtMost</span><span class="p">(</span><span class="n">srcShort</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">var</span><span class="w"> </span><span class="nv">chosenBpp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.0</span>
+<span class="w">        </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">candidate</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">LADDER_SHORT_SIDES</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">candidate</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">srcShort</span><span class="p">)</span><span class="w"> </span><span class="k">continue</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">longSide</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">((</span><span class="n">candidate</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">aspect</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">2.0</span><span class="p">).</span><span class="na">roundToInt</span><span class="p">()</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">2</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">pixelsPerSec</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">candidate</span><span class="p">.</span><span class="na">toDouble</span><span class="p">()</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">longSide</span><span class="p">.</span><span class="na">toDouble</span><span class="p">()</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">fps</span><span class="p">.</span><span class="na">coerceAtLeast</span><span class="p">(</span><span class="m">1.0</span><span class="p">)</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">bpp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">videoBps</span><span class="p">.</span><span class="na">toDouble</span><span class="p">()</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">pixelsPerSec</span>
+<span class="w">            </span><span class="n">chosenShort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">candidate</span>
+<span class="w">            </span><span class="n">chosenBpp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">bpp</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">bpp</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">minBpp</span><span class="p">)</span><span class="w"> </span><span class="k">break</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">CompressionPlan</span><span class="p">(</span>
+<span class="w">            </span><span class="n">targetBytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">targetBytes</span><span class="p">,</span>
+<span class="w">            </span><span class="n">durationMs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">durationMs</span><span class="p">,</span>
+<span class="w">            </span><span class="n">totalBitrateBps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">totalBps</span><span class="p">,</span>
+<span class="w">            </span><span class="n">audioBitrateBps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">audioBps</span><span class="p">,</span>
+<span class="w">            </span><span class="n">videoBitrateBps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">videoBps</span><span class="p">,</span>
+<span class="w">            </span><span class="n">outputShortSide</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chosenShort</span><span class="p">,</span>
+<span class="w">            </span><span class="n">estimatedBpp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chosenBpp</span><span class="p">,</span>
+<span class="w">            </span><span class="n">useHevc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">useHevc</span><span class="p">,</span>
+<span class="w">            </span><span class="n">warning</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">warning</span>
+<span class="w">        </span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<h4 id="2-videocompressorkt-media3-1112-transformer-wrapper">2. <code>VideoCompressor.kt</code> — Media3 1.11.2 Transformer wrapper</h4>
+<div class="highlight"><pre><span></span><code><span class="k">package</span><span class="w"> </span><span class="nn">com.example.compressor</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">android.content.Context</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.media.MediaCodecInfo</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.media.MediaMetadataRetriever</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.net.Uri</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.os.Handler</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.os.Looper</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.util.Log</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.annotation.OptIn</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.common.Effect</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.common.MediaItem</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.common.MimeTypes</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.common.util.UnstableApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.effect.Presentation</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.AudioEncoderSettings</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.Composition</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.DefaultEncoderFactory</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.EditedMediaItem</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.EditedMediaItemSequence</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.Effects</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.ExportException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.ExportResult</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.ProgressHolder</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.Transformer</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.VideoEncoderSettings</span>
+
+<span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">CompressRequest</span><span class="p">(</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">inputUri</span><span class="p">:</span><span class="w"> </span><span class="n">Uri</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">outputPath</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">startMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0L</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">endMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kt">Long</span><span class="p">.</span><span class="na">MAX_VALUE</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">targetSizeBytes</span><span class="p">:</span><span class="w"> </span><span class="kt">Long?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="c1">// null =&gt; trim-only / transmux if possible</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">useHevc</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">stripAudio</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">toneMapHdrToSdr</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">trimOptimization</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">useCbr</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="p">)</span>
+
+<span class="kd">interface</span><span class="w"> </span><span class="nc">CompressCallbacks</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onPlanReady</span><span class="p">(</span><span class="n">plan</span><span class="p">:</span><span class="w"> </span><span class="n">CompressionPlan?</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onProgress</span><span class="p">(</span><span class="n">percent</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onCompleted</span><span class="p">(</span><span class="n">result</span><span class="p">:</span><span class="w"> </span><span class="n">ExportResult</span><span class="p">,</span><span class="w"> </span><span class="n">elapsedMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onError</span><span class="p">(</span><span class="n">exception</span><span class="p">:</span><span class="w"> </span><span class="n">ExportException</span><span class="p">)</span>
+<span class="p">}</span>
+
+<span class="nd">@OptIn</span><span class="p">(</span><span class="n">UnstableApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<span class="kd">class</span><span class="w"> </span><span class="nc">VideoCompressor</span><span class="p">(</span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">context</span><span class="p">:</span><span class="w"> </span><span class="n">Context</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">activeTransformer</span><span class="p">:</span><span class="w"> </span><span class="n">Transformer?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">mainHandler</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Handler</span><span class="p">(</span><span class="n">Looper</span><span class="p">.</span><span class="na">getMainLooper</span><span class="p">())</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">progressHolder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ProgressHolder</span><span class="p">()</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">pollRunnable</span><span class="p">:</span><span class="w"> </span><span class="n">Runnable?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">start</span><span class="p">(</span><span class="n">req</span><span class="p">:</span><span class="w"> </span><span class="n">CompressRequest</span><span class="p">,</span><span class="w"> </span><span class="n">cb</span><span class="p">:</span><span class="w"> </span><span class="n">CompressCallbacks</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">meta</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">probeBasic</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="na">inputUri</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">clipStart</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="na">startMs</span><span class="p">.</span><span class="na">coerceAtLeast</span><span class="p">(</span><span class="m">0L</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">clipEnd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="na">endMs</span><span class="p">.</span><span class="na">coerceAtMost</span><span class="p">(</span><span class="n">meta</span><span class="p">.</span><span class="na">durationMs</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">clipDurMs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">clipEnd</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">clipStart</span><span class="p">).</span><span class="na">coerceAtLeast</span><span class="p">(</span><span class="m">1L</span><span class="p">)</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">plan</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="na">targetSizeBytes</span><span class="o">?.</span><span class="na">let</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">target</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">BitrateBudget</span><span class="p">.</span><span class="na">plan</span><span class="p">(</span>
+<span class="w">                </span><span class="n">targetBytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">target</span><span class="p">,</span>
+<span class="w">                </span><span class="n">durationMs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">clipDurMs</span><span class="p">,</span>
+<span class="w">                </span><span class="n">sourceWidth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">meta</span><span class="p">.</span><span class="na">width</span><span class="p">,</span>
+<span class="w">                </span><span class="n">sourceHeight</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">meta</span><span class="p">.</span><span class="na">height</span><span class="p">,</span>
+<span class="w">                </span><span class="n">fps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">meta</span><span class="p">.</span><span class="na">fps</span><span class="p">,</span>
+<span class="w">                </span><span class="n">includeAudio</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">!</span><span class="n">req</span><span class="p">.</span><span class="na">stripAudio</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">meta</span><span class="p">.</span><span class="na">hasAudio</span><span class="p">,</span>
+<span class="w">                </span><span class="n">useHevc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="na">useHevc</span>
+<span class="w">            </span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">cb</span><span class="p">.</span><span class="na">onPlanReady</span><span class="p">(</span><span class="n">plan</span><span class="p">)</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">itemBuilder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MediaItem</span><span class="p">.</span><span class="na">Builder</span><span class="p">().</span><span class="na">setUri</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="na">inputUri</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">clipStart</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0L</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">clipEnd</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">meta</span><span class="p">.</span><span class="na">durationMs</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">itemBuilder</span><span class="p">.</span><span class="na">setClippingConfiguration</span><span class="p">(</span>
+<span class="w">                </span><span class="n">MediaItem</span><span class="p">.</span><span class="na">ClippingConfiguration</span><span class="p">.</span><span class="na">Builder</span><span class="p">()</span>
+<span class="w">                    </span><span class="p">.</span><span class="na">setStartPositionMs</span><span class="p">(</span><span class="n">clipStart</span><span class="p">)</span>
+<span class="w">                    </span><span class="p">.</span><span class="na">setEndPositionMs</span><span class="p">(</span><span class="n">clipEnd</span><span class="p">)</span>
+<span class="w">                    </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+<span class="w">            </span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">videoEffects</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mutableListOf</span><span class="o">&lt;</span><span class="n">Effect</span><span class="o">&gt;</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">srcShort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">minOf</span><span class="p">(</span><span class="n">meta</span><span class="p">.</span><span class="na">width</span><span class="p">,</span><span class="w"> </span><span class="n">meta</span><span class="p">.</span><span class="na">height</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">plan</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">plan</span><span class="p">.</span><span class="na">outputShortSide</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">srcShort</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">videoEffects</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="n">Presentation</span><span class="p">.</span><span class="na">createForShortSide</span><span class="p">(</span><span class="n">plan</span><span class="p">.</span><span class="na">outputShortSide</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">editedItem</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">EditedMediaItem</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="n">itemBuilder</span><span class="p">.</span><span class="na">build</span><span class="p">())</span>
+<span class="w">            </span><span class="p">.</span><span class="na">setRemoveAudio</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="na">stripAudio</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="na">setEffects</span><span class="p">(</span><span class="n">Effects</span><span class="p">(</span><span class="n">emptyList</span><span class="p">(),</span><span class="w"> </span><span class="n">videoEffects</span><span class="p">))</span>
+<span class="w">            </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">hdrMode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="na">toneMapHdrToSdr</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">Composition</span><span class="p">.</span><span class="na">HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL</span>
+<span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">Composition</span><span class="p">.</span><span class="na">HDR_MODE_KEEP_HDR</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">sequence</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="na">stripAudio</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">EditedMediaItemSequence</span><span class="p">.</span><span class="na">withVideoFrom</span><span class="p">(</span><span class="n">listOf</span><span class="p">(</span><span class="n">editedItem</span><span class="p">))</span>
+<span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">EditedMediaItemSequence</span><span class="p">.</span><span class="na">withAudioAndVideoFrom</span><span class="p">(</span><span class="n">listOf</span><span class="p">(</span><span class="n">editedItem</span><span class="p">))</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">composition</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Composition</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="n">sequence</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="na">setHdrMode</span><span class="p">(</span><span class="n">hdrMode</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">encoderFactoryBuilder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DefaultEncoderFactory</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="na">setEnableFallback</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">plan</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">bitrateMode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="na">useCbr</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">MediaCodecInfo</span><span class="p">.</span><span class="na">EncoderCapabilities</span><span class="p">.</span><span class="na">BITRATE_MODE_CBR</span>
+<span class="w">            </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">MediaCodecInfo</span><span class="p">.</span><span class="na">EncoderCapabilities</span><span class="p">.</span><span class="na">BITRATE_MODE_VBR</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">videoSettings</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">VideoEncoderSettings</span><span class="p">.</span><span class="na">Builder</span><span class="p">()</span>
+<span class="w">                </span><span class="p">.</span><span class="na">setBitrate</span><span class="p">(</span><span class="n">plan</span><span class="p">.</span><span class="na">videoBitrateBps</span><span class="p">)</span>
+<span class="w">                </span><span class="p">.</span><span class="na">setBitrateMode</span><span class="p">(</span><span class="n">bitrateMode</span><span class="p">)</span>
+<span class="w">                </span><span class="p">.</span><span class="na">setiFrameIntervalSeconds</span><span class="p">(</span><span class="m">2.0f</span><span class="p">)</span>
+<span class="w">                </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+<span class="w">            </span><span class="n">encoderFactoryBuilder</span><span class="p">.</span><span class="na">setRequestedVideoEncoderSettings</span><span class="p">(</span><span class="n">videoSettings</span><span class="p">)</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">plan</span><span class="p">.</span><span class="na">audioBitrateBps</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">encoderFactoryBuilder</span><span class="p">.</span><span class="na">setRequestedAudioEncoderSettings</span><span class="p">(</span>
+<span class="w">                    </span><span class="n">AudioEncoderSettings</span><span class="p">.</span><span class="na">Builder</span><span class="p">()</span>
+<span class="w">                        </span><span class="p">.</span><span class="na">setBitrate</span><span class="p">(</span><span class="n">plan</span><span class="p">.</span><span class="na">audioBitrateBps</span><span class="p">)</span>
+<span class="w">                        </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+<span class="w">                </span><span class="p">)</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">t0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">System</span><span class="p">.</span><span class="na">nanoTime</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">transformerBuilder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Transformer</span><span class="p">.</span><span class="na">Builder</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="na">setEncoderFactory</span><span class="p">(</span><span class="n">encoderFactoryBuilder</span><span class="p">.</span><span class="na">build</span><span class="p">())</span>
+<span class="w">            </span><span class="p">.</span><span class="na">experimentalSetTrimOptimizationEnabled</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="na">trimOptimization</span><span class="p">)</span>
+<span class="w">            </span><span class="p">.</span><span class="na">addListener</span><span class="p">(</span><span class="k">object</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="nc">Transformer</span><span class="p">.</span><span class="na">Listener</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onCompleted</span><span class="p">(</span><span class="n">composition</span><span class="p">:</span><span class="w"> </span><span class="n">Composition</span><span class="p">,</span><span class="w"> </span><span class="n">exportResult</span><span class="p">:</span><span class="w"> </span><span class="n">ExportResult</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="n">stopPolling</span><span class="p">()</span>
+<span class="w">                    </span><span class="n">activeTransformer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">                    </span><span class="kd">val</span><span class="w"> </span><span class="nv">elapsedMs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">System</span><span class="p">.</span><span class="na">nanoTime</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t0</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1</span><span class="n">_000_000L</span>
+<span class="w">                    </span><span class="n">Log</span><span class="p">.</span><span class="na">i</span><span class="p">(</span><span class="n">TAG</span><span class="p">,</span><span class="w"> </span><span class="n">formatSummary</span><span class="p">(</span><span class="n">exportResult</span><span class="p">,</span><span class="w"> </span><span class="n">elapsedMs</span><span class="p">))</span>
+<span class="w">                    </span><span class="n">cb</span><span class="p">.</span><span class="na">onCompleted</span><span class="p">(</span><span class="n">exportResult</span><span class="p">,</span><span class="w"> </span><span class="n">elapsedMs</span><span class="p">)</span>
+<span class="w">                </span><span class="p">}</span>
+
+<span class="w">                </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onError</span><span class="p">(</span>
+<span class="w">                    </span><span class="n">composition</span><span class="p">:</span><span class="w"> </span><span class="n">Composition</span><span class="p">,</span>
+<span class="w">                    </span><span class="n">exportResult</span><span class="p">:</span><span class="w"> </span><span class="n">ExportResult</span><span class="p">,</span>
+<span class="w">                    </span><span class="n">exportException</span><span class="p">:</span><span class="w"> </span><span class="n">ExportException</span>
+<span class="w">                </span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="n">stopPolling</span><span class="p">()</span>
+<span class="w">                    </span><span class="n">activeTransformer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">                    </span><span class="n">Log</span><span class="p">.</span><span class="na">e</span><span class="p">(</span><span class="n">TAG</span><span class="p">,</span><span class="w"> </span><span class="s">"Export failed: code=</span><span class="si">${</span><span class="n">exportException</span><span class="p">.</span><span class="na">errorCodeName</span><span class="si">}</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">exportException</span><span class="p">)</span>
+<span class="w">                    </span><span class="n">cb</span><span class="p">.</span><span class="na">onError</span><span class="p">(</span><span class="n">exportException</span><span class="p">)</span>
+<span class="w">                </span><span class="p">}</span>
+<span class="w">            </span><span class="p">})</span>
+
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">plan</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">transformerBuilder</span>
+<span class="w">                </span><span class="p">.</span><span class="na">setVideoMimeType</span><span class="p">(</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">plan</span><span class="p">.</span><span class="na">useHevc</span><span class="p">)</span><span class="w"> </span><span class="n">MimeTypes</span><span class="p">.</span><span class="na">VIDEO_H265</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">MimeTypes</span><span class="p">.</span><span class="na">VIDEO_H264</span><span class="p">)</span>
+<span class="w">                </span><span class="p">.</span><span class="na">setAudioMimeType</span><span class="p">(</span><span class="n">MimeTypes</span><span class="p">.</span><span class="na">AUDIO_AAC</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">transformer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">transformerBuilder</span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+<span class="w">        </span><span class="n">activeTransformer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">transformer</span>
+<span class="w">        </span><span class="n">transformer</span><span class="p">.</span><span class="na">start</span><span class="p">(</span><span class="n">composition</span><span class="p">,</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="na">outputPath</span><span class="p">)</span>
+<span class="w">        </span><span class="n">startPolling</span><span class="p">(</span><span class="n">transformer</span><span class="p">,</span><span class="w"> </span><span class="n">cb</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">cancel</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">stopPolling</span><span class="p">()</span>
+<span class="w">        </span><span class="n">activeTransformer</span><span class="o">?.</span><span class="na">cancel</span><span class="p">()</span>
+<span class="w">        </span><span class="n">activeTransformer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">startPolling</span><span class="p">(</span><span class="n">transformer</span><span class="p">:</span><span class="w"> </span><span class="n">Transformer</span><span class="p">,</span><span class="w"> </span><span class="n">cb</span><span class="p">:</span><span class="w"> </span><span class="n">CompressCallbacks</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">r</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">object</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="nc">Runnable</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">run</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="kd">val</span><span class="w"> </span><span class="nv">state</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">transformer</span><span class="p">.</span><span class="na">getProgress</span><span class="p">(</span><span class="n">progressHolder</span><span class="p">)</span>
+<span class="w">                </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">state</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">Transformer</span><span class="p">.</span><span class="na">PROGRESS_STATE_AVAILABLE</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="n">cb</span><span class="p">.</span><span class="na">onProgress</span><span class="p">(</span><span class="n">progressHolder</span><span class="p">.</span><span class="na">progress</span><span class="p">)</span>
+<span class="w">                </span><span class="p">}</span>
+<span class="w">                </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">state</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="n">Transformer</span><span class="p">.</span><span class="na">PROGRESS_STATE_NOT_STARTED</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="n">mainHandler</span><span class="p">.</span><span class="na">postDelayed</span><span class="p">(</span><span class="k">this</span><span class="p">,</span><span class="w"> </span><span class="m">200L</span><span class="p">)</span>
+<span class="w">                </span><span class="p">}</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">pollRunnable</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">r</span>
+<span class="w">        </span><span class="n">mainHandler</span><span class="p">.</span><span class="na">postDelayed</span><span class="p">(</span><span class="n">r</span><span class="p">,</span><span class="w"> </span><span class="m">200L</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">stopPolling</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">pollRunnable</span><span class="o">?.</span><span class="na">let</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">mainHandler</span><span class="p">.</span><span class="na">removeCallbacks</span><span class="p">(</span><span class="nb">it</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">pollRunnable</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">BasicMeta</span><span class="p">(</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">width</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">height</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">durationMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">fps</span><span class="p">:</span><span class="w"> </span><span class="kt">Double</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">hasAudio</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span>
+<span class="w">    </span><span class="p">)</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">probeBasic</span><span class="p">(</span><span class="n">uri</span><span class="p">:</span><span class="w"> </span><span class="n">Uri</span><span class="p">):</span><span class="w"> </span><span class="n">BasicMeta</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">mmr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">MediaMetadataRetriever</span><span class="p">()</span>
+<span class="w">        </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">mmr</span><span class="p">.</span><span class="na">setDataSource</span><span class="p">(</span><span class="n">context</span><span class="p">,</span><span class="w"> </span><span class="n">uri</span><span class="p">)</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">w</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mmr</span><span class="p">.</span><span class="na">extractMetadata</span><span class="p">(</span><span class="n">MediaMetadataRetriever</span><span class="p">.</span><span class="na">METADATA_KEY_VIDEO_WIDTH</span><span class="p">)</span><span class="o">?.</span><span class="na">toIntOrNull</span><span class="p">()</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="m">1920</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">h</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mmr</span><span class="p">.</span><span class="na">extractMetadata</span><span class="p">(</span><span class="n">MediaMetadataRetriever</span><span class="p">.</span><span class="na">METADATA_KEY_VIDEO_HEIGHT</span><span class="p">)</span><span class="o">?.</span><span class="na">toIntOrNull</span><span class="p">()</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="m">1080</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">dur</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mmr</span><span class="p">.</span><span class="na">extractMetadata</span><span class="p">(</span><span class="n">MediaMetadataRetriever</span><span class="p">.</span><span class="na">METADATA_KEY_DURATION</span><span class="p">)</span><span class="o">?.</span><span class="na">toLongOrNull</span><span class="p">()</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="m">10</span><span class="n">_000L</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">hasAudio</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mmr</span><span class="p">.</span><span class="na">extractMetadata</span><span class="p">(</span><span class="n">MediaMetadataRetriever</span><span class="p">.</span><span class="na">METADATA_KEY_HAS_AUDIO</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">"yes"</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">frameCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mmr</span><span class="p">.</span><span class="na">extractMetadata</span><span class="p">(</span><span class="n">MediaMetadataRetriever</span><span class="p">.</span><span class="na">METADATA_KEY_VIDEO_FRAME_COUNT</span><span class="p">)</span><span class="o">?.</span><span class="na">toDoubleOrNull</span><span class="p">()</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">fps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">frameCount</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">dur</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="p">(</span><span class="n">frameCount</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1000.0</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">dur</span><span class="p">).</span><span class="na">coerceIn</span><span class="p">(</span><span class="m">1.0</span><span class="p">,</span><span class="w"> </span><span class="m">120.0</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="m">30.0</span>
+<span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="n">BasicMeta</span><span class="p">(</span><span class="n">w</span><span class="p">,</span><span class="w"> </span><span class="n">h</span><span class="p">,</span><span class="w"> </span><span class="n">dur</span><span class="p">,</span><span class="w"> </span><span class="n">fps</span><span class="p">,</span><span class="w"> </span><span class="n">hasAudio</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">finally</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">mmr</span><span class="p">.</span><span class="na">release</span><span class="p">()</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">companion</span><span class="w"> </span><span class="kd">object</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">private</span><span class="w"> </span><span class="kd">const</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">TAG</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"Compressor"</span>
+
+<span class="w">        </span><span class="kd">fun</span><span class="w"> </span><span class="nf">formatSummary</span><span class="p">(</span><span class="n">r</span><span class="p">:</span><span class="w"> </span><span class="n">ExportResult</span><span class="p">,</span><span class="w"> </span><span class="n">elapsedMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">):</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="o">=</span>
+<span class="w">            </span><span class="s">"DONE in </span><span class="si">${</span><span class="n">elapsedMs</span><span class="si">}</span><span class="s">ms | size=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">fileSizeBytes</span><span class="si">}</span><span class="s"> B | dur=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">approximateDurationMs</span><span class="si">}</span><span class="s"> ms | "</span><span class="w"> </span><span class="o">+</span>
+<span class="w">                </span><span class="s">"video=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">width</span><span class="si">}</span><span class="s">x</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">height</span><span class="si">}</span><span class="s"> </span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">videoMimeType</span><span class="si">}</span><span class="s"> avg=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">averageVideoBitrate</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000</span><span class="si">}</span><span class="s"> kbit/s "</span><span class="w"> </span><span class="o">+</span>
+<span class="w">                </span><span class="s">"enc=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">videoEncoderName</span><span class="si">}</span><span class="s"> proc=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">videoConversionProcess</span><span class="si">}</span><span class="s"> | "</span><span class="w"> </span><span class="o">+</span>
+<span class="w">                </span><span class="s">"audio=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">audioMimeType</span><span class="si">}</span><span class="s"> avg=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">averageAudioBitrate</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000</span><span class="si">}</span><span class="s"> kbit/s proc=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">audioConversionProcess</span><span class="si">}</span><span class="s"> | "</span><span class="w"> </span><span class="o">+</span>
+<span class="w">                </span><span class="s">"opt=</span><span class="si">${</span><span class="n">r</span><span class="p">.</span><span class="na">optimizationResult</span><span class="si">}</span><span class="s">"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<h4 id="3-compressoractivitykt-adb-drivable-test-harness">3. <code>CompressorActivity.kt</code> — <code>adb</code>-drivable test harness</h4>
+<div class="highlight"><pre><span></span><code><span class="k">package</span><span class="w"> </span><span class="nn">com.example.compressor</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">android.app.Activity</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.net.Uri</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.os.Bundle</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.widget.Button</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.widget.LinearLayout</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.widget.ProgressBar</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">android.widget.TextView</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.annotation.OptIn</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.common.util.UnstableApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.ExportException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">androidx.media3.transformer.ExportResult</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">java.io.File</span>
+
+<span class="nd">@OptIn</span><span class="p">(</span><span class="n">UnstableApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<span class="kd">class</span><span class="w"> </span><span class="nc">CompressorActivity</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">Activity</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">lateinit</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">compressor</span><span class="p">:</span><span class="w"> </span><span class="n">VideoCompressor</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">lateinit</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">statusView</span><span class="p">:</span><span class="w"> </span><span class="n">TextView</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">lateinit</span><span class="w"> </span><span class="kd">var</span><span class="w"> </span><span class="nv">progressBar</span><span class="p">:</span><span class="w"> </span><span class="n">ProgressBar</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onCreate</span><span class="p">(</span><span class="n">savedInstanceState</span><span class="p">:</span><span class="w"> </span><span class="n">Bundle?</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">super</span><span class="p">.</span><span class="na">onCreate</span><span class="p">(</span><span class="n">savedInstanceState</span><span class="p">)</span>
+<span class="w">        </span><span class="n">compressor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">VideoCompressor</span><span class="p">(</span><span class="n">applicationContext</span><span class="p">)</span>
+
+<span class="w">        </span><span class="n">statusView</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TextView</span><span class="p">(</span><span class="k">this</span><span class="p">).</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"Ready"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">progressBar</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ProgressBar</span><span class="p">(</span><span class="k">this</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="n">android</span><span class="p">.</span><span class="na">R</span><span class="p">.</span><span class="na">attr</span><span class="p">.</span><span class="na">progressBarStyleHorizontal</span><span class="p">).</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">100</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">cancelBtn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Button</span><span class="p">(</span><span class="k">this</span><span class="p">).</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"Cancel"</span>
+<span class="w">            </span><span class="n">setOnClickListener</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">compressor</span><span class="p">.</span><span class="na">cancel</span><span class="p">();</span><span class="w"> </span><span class="n">statusView</span><span class="p">.</span><span class="na">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"Cancelled"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">setContentView</span><span class="p">(</span><span class="n">LinearLayout</span><span class="p">(</span><span class="k">this</span><span class="p">).</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">orientation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LinearLayout</span><span class="p">.</span><span class="na">VERTICAL</span>
+<span class="w">            </span><span class="n">setPadding</span><span class="p">(</span><span class="m">32</span><span class="p">,</span><span class="w"> </span><span class="m">48</span><span class="p">,</span><span class="w"> </span><span class="m">32</span><span class="p">,</span><span class="w"> </span><span class="m">32</span><span class="p">)</span>
+<span class="w">            </span><span class="n">addView</span><span class="p">(</span><span class="n">statusView</span><span class="p">);</span><span class="w"> </span><span class="n">addView</span><span class="p">(</span><span class="n">progressBar</span><span class="p">);</span><span class="w"> </span><span class="n">addView</span><span class="p">(</span><span class="n">cancelBtn</span><span class="p">)</span>
+<span class="w">        </span><span class="p">})</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">inPath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getStringExtra</span><span class="p">(</span><span class="s">"in"</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="k">return</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">outPath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getStringExtra</span><span class="p">(</span><span class="s">"out"</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="n">File</span><span class="p">(</span><span class="n">cacheDir</span><span class="p">,</span><span class="w"> </span><span class="s">"compressed.mp4"</span><span class="p">).</span><span class="na">absolutePath</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">req</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">CompressRequest</span><span class="p">(</span>
+<span class="w">            </span><span class="n">inputUri</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Uri</span><span class="p">.</span><span class="na">fromFile</span><span class="p">(</span><span class="n">File</span><span class="p">(</span><span class="n">inPath</span><span class="p">)),</span>
+<span class="w">            </span><span class="n">outputPath</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">outPath</span><span class="p">,</span>
+<span class="w">            </span><span class="n">startMs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getLongExtra</span><span class="p">(</span><span class="s">"startMs"</span><span class="p">,</span><span class="w"> </span><span class="m">0L</span><span class="p">),</span>
+<span class="w">            </span><span class="n">endMs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getLongExtra</span><span class="p">(</span><span class="s">"endMs"</span><span class="p">,</span><span class="w"> </span><span class="kt">Long</span><span class="p">.</span><span class="na">MAX_VALUE</span><span class="p">),</span>
+<span class="w">            </span><span class="n">targetSizeBytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getDoubleExtra</span><span class="p">(</span><span class="s">"targetMb"</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="m">1.0</span><span class="p">).</span><span class="na">takeIf</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="p">}</span><span class="o">?.</span><span class="na">let</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">(</span><span class="nb">it</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1</span><span class="n">_000_000</span><span class="p">.</span><span class="m">0</span><span class="p">).</span><span class="na">toLong</span><span class="p">()</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="n">useHevc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getStringExtra</span><span class="p">(</span><span class="s">"codec"</span><span class="p">)</span><span class="o">?.</span><span class="na">equals</span><span class="p">(</span><span class="s">"hevc"</span><span class="p">,</span><span class="w"> </span><span class="n">ignoreCase</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">            </span><span class="n">trimOptimization</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getBooleanExtra</span><span class="p">(</span><span class="s">"trimOpt"</span><span class="p">,</span><span class="w"> </span><span class="kc">true</span><span class="p">),</span>
+<span class="w">            </span><span class="n">useCbr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">intent</span><span class="p">.</span><span class="na">getBooleanExtra</span><span class="p">(</span><span class="s">"cbr"</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span>
+<span class="w">        </span><span class="p">)</span>
+
+<span class="w">        </span><span class="n">compressor</span><span class="p">.</span><span class="na">start</span><span class="p">(</span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="k">object</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="nc">CompressCallbacks</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onPlanReady</span><span class="p">(</span><span class="n">plan</span><span class="p">:</span><span class="w"> </span><span class="n">CompressionPlan?</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">statusView</span><span class="p">.</span><span class="na">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">plan</span><span class="o">?.</span><span class="na">let</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="s">"Plan: </span><span class="si">${</span><span class="nb">it</span><span class="p">.</span><span class="na">outputShortSide</span><span class="si">}</span><span class="s">p, v=</span><span class="si">${</span><span class="nb">it</span><span class="p">.</span><span class="na">videoBitrateBps</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000</span><span class="si">}</span><span class="s">k, a=</span><span class="si">${</span><span class="nb">it</span><span class="p">.</span><span class="na">audioBitrateBps</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">1000</span><span class="si">}</span><span class="s">k, bpp=</span><span class="si">${</span><span class="s">"</span><span class="o">%</span><span class="p">.</span><span class="m">4f</span><span class="s">"</span><span class="p">.</span><span class="na">format</span><span class="p">(</span><span class="nb">it</span><span class="p">.</span><span class="na">estimatedBpp</span><span class="p">)</span><span class="si">}</span><span class="s">"</span>
+<span class="w">                </span><span class="p">}</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="s">"Trim-only / transmux mode..."</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onProgress</span><span class="p">(</span><span class="n">percent</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">progressBar</span><span class="p">.</span><span class="na">progress</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">percent</span><span class="w"> </span><span class="p">}</span>
+<span class="w">            </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onCompleted</span><span class="p">(</span><span class="n">result</span><span class="p">:</span><span class="w"> </span><span class="n">ExportResult</span><span class="p">,</span><span class="w"> </span><span class="n">elapsedMs</span><span class="p">:</span><span class="w"> </span><span class="kt">Long</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">progressBar</span><span class="p">.</span><span class="na">progress</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">100</span>
+<span class="w">                </span><span class="n">statusView</span><span class="p">.</span><span class="na">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">VideoCompressor</span><span class="p">.</span><span class="na">formatSummary</span><span class="p">(</span><span class="n">result</span><span class="p">,</span><span class="w"> </span><span class="n">elapsedMs</span><span class="p">)</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onError</span><span class="p">(</span><span class="n">exception</span><span class="p">:</span><span class="w"> </span><span class="n">ExportException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">statusView</span><span class="p">.</span><span class="na">text</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ERROR </span><span class="si">${</span><span class="n">exception</span><span class="p">.</span><span class="na">errorCodeName</span><span class="si">}</span><span class="s">: </span><span class="si">${</span><span class="n">exception</span><span class="p">.</span><span class="na">message</span><span class="si">}</span><span class="s">"</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">        </span><span class="p">})</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onDestroy</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">compressor</span><span class="p">.</span><span class="na">cancel</span><span class="p">();</span><span class="w"> </span><span class="k">super</span><span class="p">.</span><span class="na">onDestroy</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<h4 id="running-on-your-phone-via-adb">Running on your phone via <code>adb</code></h4>
+<div class="highlight"><pre><span></span><code><span class="c1"># 1. Push the test clip from Exercise A</span>
+adb<span class="w"> </span>push<span class="w"> </span>~/week13-lab/source_1080p.mp4<span class="w"> </span>/sdcard/Download/
+
+<span class="c1"># 2. Trim-only export (5 s -&gt; 15 s) with trim optimization enabled</span>
+adb<span class="w"> </span>logcat<span class="w"> </span>-c
+adb<span class="w"> </span>shell<span class="w"> </span>am<span class="w"> </span>start<span class="w"> </span>-n<span class="w"> </span>com.example.compressor/.CompressorActivity<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--es<span class="w"> </span><span class="k">in</span><span class="w"> </span>/sdcard/Download/source_1080p.mp4<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--es<span class="w"> </span>out<span class="w"> </span>/sdcard/Download/trim_opt.mp4<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--el<span class="w"> </span>startMs<span class="w"> </span><span class="m">5000</span><span class="w"> </span>--el<span class="w"> </span>endMs<span class="w"> </span><span class="m">15000</span><span class="w"> </span>--ez<span class="w"> </span>trimOpt<span class="w"> </span><span class="nb">true</span>
+adb<span class="w"> </span>logcat<span class="w"> </span>-d<span class="w"> </span>-s<span class="w"> </span>Compressor
+
+<span class="c1"># 3. 2.0 MB target-size compression (BitrateBudget automatically steps down to 720p!)</span>
+adb<span class="w"> </span>shell<span class="w"> </span>am<span class="w"> </span>start<span class="w"> </span>-n<span class="w"> </span>com.example.compressor/.CompressorActivity<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--es<span class="w"> </span><span class="k">in</span><span class="w"> </span>/sdcard/Download/source_1080p.mp4<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--es<span class="w"> </span>out<span class="w"> </span>/sdcard/Download/phone_2mb.mp4<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--el<span class="w"> </span>startMs<span class="w"> </span><span class="m">5000</span><span class="w"> </span>--el<span class="w"> </span>endMs<span class="w"> </span><span class="m">15000</span><span class="w"> </span>--ed<span class="w"> </span>targetMb<span class="w"> </span><span class="m">2</span>.0<span class="w"> </span>--es<span class="w"> </span>codec<span class="w"> </span>h264
+adb<span class="w"> </span>logcat<span class="w"> </span>-d<span class="w"> </span>-s<span class="w"> </span>Compressor
+
+<span class="c1"># 4. Pull and verify with ffprobe</span>
+adb<span class="w"> </span>pull<span class="w"> </span>/sdcard/Download/phone_2mb.mp4<span class="w"> </span>~/week13-lab/
+ffprobe<span class="w"> </span>-v<span class="w"> </span>error<span class="w"> </span>-show_entries<span class="w"> </span><span class="nv">format</span><span class="o">=</span>duration,size,bit_rate<span class="w"> </span>-show_entries<span class="w"> </span><span class="nv">stream</span><span class="o">=</span>codec_name,width,height,bit_rate<span class="w"> </span>~/week13-lab/phone_2mb.mp4
+</code></pre></div>
+<ul>
+<li>[ ] Built and installed the Compressor app with Media3 1.11.2.</li>
+<li>[ ] Ran trim-only (<code>opt=1</code>), 4 MB H.264 (1080p), and 2 MB H.264 (720p) exports via <code>adb</code>.</li>
+<li>[ ] Verified <code>ExportResult</code> log lines (<code>videoEncoderName</code>, <code>fileSizeBytes</code>, <code>videoConversionProcess</code>).</li>
+</ul>
+<hr />
+<h3 id="exercise-d-phone-hardware-encoder-vs-linux-2-pass-libx264">Exercise D — Phone hardware encoder vs Linux 2-pass <code>libx264</code></h3>
+<p>Pull your phone's 2 MB and 4 MB outputs and measure their PSNR and SSIM against <code>ref_10s.mp4</code> using the same <code>ffmpeg</code> filter from Exercise B, then complete this comparison table:</p>
+<table>
+<thead>
+<tr>
+<th>Run (5 s → 15 s, 10 s)</th>
+<th>Encoder</th>
+<th>Resolution</th>
+<th style="text-align: right;">Actual size (MB)</th>
+<th style="text-align: right;">Error vs target</th>
+<th style="text-align: right;">Wall time</th>
+<th style="text-align: right;">PSNR (dB)</th>
+<th style="text-align: right;">SSIM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux 2-pass (4 MB)</td>
+<td><code>libx264</code></td>
+<td>1920×1080</td>
+<td style="text-align: right;">4.02 MB</td>
+<td style="text-align: right;">+0.5%</td>
+<td style="text-align: right;">~6 s</td>
+<td style="text-align: right;">36.39</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>Phone Transformer (4 MB)</td>
+<td><em>fill in</em></td>
+<td><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+</tr>
+<tr>
+<td>Linux 2-pass (2 MB @ 1200k)</td>
+<td><code>libx264</code></td>
+<td>1280×720</td>
+<td style="text-align: right;">1.62 MB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">~4 s</td>
+<td style="text-align: right;">33.23</td>
+<td style="text-align: right;">0.9625</td>
+</tr>
+<tr>
+<td>Phone Transformer (2 MB)</td>
+<td><em>fill in</em></td>
+<td><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+<td style="text-align: right;"><em>fill in</em></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>[ ] Compared phone hardware <code>MediaCodec</code> output against Linux 2-pass <code>libx264</code> on size accuracy, speed, and PSNR/SSIM.</li>
+</ul>
+<hr />
+<h3 id="exercise-e-stretch-hdr-tone-mapping-edit-list-privacy-check">Exercise E (Stretch) — HDR tone-mapping &amp; edit-list privacy check</h3>
+<ol>
+<li>Record a 10-second <strong>HDR</strong> clip on your phone (enable HDR10 / HLG in the camera settings), compress it twice—once with <code>toneMapHdrToSdr = true</code> (<code>HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL</code>) and once with <code>false</code> (<code>HDR_MODE_KEEP_HDR</code>)—and compare <code>ffprobe -show_streams</code> (<code>color_primaries</code>, <code>color_transfer</code>, <code>pix_fmt</code>).</li>
+<li>Compare a mid-GOP trim (5.0→15.0 s) done with <code>experimentalSetMp4EditListTrimEnabled(true)</code> vs <code>experimentalSetTrimOptimizationEnabled(true)</code> by running <code>ffprobe -select_streams v:0 -show_frames -show_entries frame=pts_time,key_frame</code> on both outputs. Confirm whether frames before 5.0 s are still present in the edit-list file!</li>
+</ol>
+<hr />
+<h2 id="7-phase-3-wrap-up-checkpoint">7. Phase 3 wrap-up &amp; checkpoint</h2>
+<p>Congratulations—<strong>Week 13 completes Phase 3 (Low-level Android media, Weeks 10–13)</strong>! Before starting Phase 4, review the decision tree you now own across the entire Android media stack:</p>
+<table>
+<thead>
+<tr>
+<th>Task on Android</th>
+<th>Right tool</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Play local or adaptive HLS/DASH video</td>
+<td><strong>Media3 <code>ExoPlayer</code></strong> (Phase 2)</td>
+<td>Handles ABR, buffering, A/V sync, lifecycle</td>
+</tr>
+<tr>
+<td>Lossless container change, drop audio, fast keyframe cut</td>
+<td><strong><code>MediaExtractor</code> + <code>MediaMuxer</code></strong> (Week 12) or <code>Transformer</code> transmux</td>
+<td>Zero decode, zero quality loss, ~0.1 s</td>
+</tr>
+<tr>
+<td>Trim + scale + re-encode + HDR→SDR tone-map</td>
+<td><strong>Media3 <code>Transformer</code></strong> (Week 13)</td>
+<td>Hardware <code>MediaCodec</code> + OpenGL + OEM workarounds</td>
+</tr>
+<tr>
+<td>Custom frame-by-frame ML inference, custom pacing, or inspecting codec limits</td>
+<td><strong>Raw <code>MediaCodec</code> + <code>Surface</code> / <code>MediaCodecList</code></strong> (Weeks 10–11)</td>
+<td>Direct buffer and render-timestamp control</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Phase 3 readiness checklist — can you do all six without looking up the basics?</strong>
+- [ ] Query <code>MediaCodecList</code> to distinguish hardware vs software decoders and check <code>PerformancePoint</code> limits.
+- [ ] Explain why <code>Surface</code> zero-copy avoids CPU memory bandwidth bottlenecks and how <code>releaseOutputBuffer(index, renderTimestampNs)</code> paces frames to VSYNC.
+- [ ] Write a <code>MediaExtractor</code> → <code>MediaMuxer</code> remux loop preserving rotation (<code>setOrientationHint</code>) and explain why B-frame PTS values go backwards in decode order.
+- [ ] Compute a target-size video/audio bitrate budget and pick a resolution with a BPP floor.
+- [ ] Configure Media3 <code>Transformer</code> with <code>ClippingConfiguration</code>, <code>Presentation</code>, <code>VideoEncoderSettings</code>, and <code>Composition</code> HDR tone-mapping.
+- [ ] Explain the privacy and player-compatibility trade-off between MP4 edit-list trimming and hybrid trim optimization.</p>
+<p><strong>Up next — Phase 4: Camera and audio (Weeks 14–18).</strong> Week 14 opens Phase 4 with <strong>Camera2 capabilities &amp; CameraX fundamentals</strong>, building toward Mini-project 4 (manual camera app) and Mini-project 5 (low-latency drum pad).</p>
+<hr />
+<h2 id="8-common-pitfalls">8. Common pitfalls</h2>
+<ul>
+<li><strong>Using CRF for a target file size.</strong> CRF targets visual quality, not bytes; as measured in Section 2.1, the same CRF 23 varied by <strong>1.87×</strong> between two 5-second halves of the same clip.</li>
+<li><strong>Forgetting a safety margin on single-pass mobile encoders.</strong> Measured 1-pass ABR overshot by up to <strong>+15.8%</strong> across a scene-complexity jump. Reserve ~8% (or enable <code>BITRATE_MODE_CBR</code> / adaptive retry) when a hard upload cap applies.</li>
+<li><strong>Mixing up MB (10⁶ bytes) and MiB (2²⁰ bytes).</strong> A "25 MiB" budget is 26.21 MB—enough to get rejected by a strict 25,000,000-byte server cap.</li>
+<li><strong>Keeping 1080p at a low bitrate.</strong> At 1,200 kbit/s, 1080p (BPP 0.019) scored <strong>0.49 dB lower PSNR</strong> and worse SSIM than 720p (BPP 0.043). Always pair bitrate budgeting with a resolution ladder.</li>
+<li><strong>Using MP4 edit-list trim on privacy-sensitive footage.</strong> <code>experimentalSetMp4EditListTrimEnabled(true)</code> leaves pre-roll frames before the cut point inside the MP4 file. Use <code>experimentalSetTrimOptimizationEnabled(true)</code> (or full re-encode) when trimmed footage must be genuinely deleted.</li>
+<li><strong>Setting <code>setEnableFallback(false)</code> in production.</strong> Hardware encoders frequently require 2- or 16-pixel alignment; disabling fallback turns a harmless 2-pixel round into an <code>ERROR_CODE_ENCODER_INIT_FAILED</code> crash.</li>
+<li><strong>Calling <code>getProgress()</code> from a worker thread.</strong> Every <code>Transformer</code> method must run on its configured <code>Looper</code> (default: main thread); calling from a background thread throws an <code>IllegalStateException</code>.</li>
+<li><strong>Sharing HDR phone video as SDR without tone-mapping.</strong> Always set <code>Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL</code> when exporting 8-bit SDR H.264 for chat or web.</li>
+</ul>
+<hr />
+<h2 id="9-self-test">9. Self-test</h2>
+<ol>
+<li><strong>Target-size bitrate budget.</strong> A user trims a 1080p 30 fps clip to <strong>30 seconds</strong> and wants it under <strong>10 MB</strong> (decimal: 10,000,000 bytes) using single-pass Android <code>Transformer</code> (use an <strong>8%</strong> safety margin and <strong>128 kbit/s</strong> stereo AAC audio).
+   (a) What is the usable total bitrate (kbit/s) and the video bitrate (kbit/s)?
+   (b) Compute the BPP at 1080p 30 fps and at 720p 30 fps. Using our H.264 BPP floor of <strong>0.042</strong>, which resolution should <code>BitrateBudget</code> choose?</li>
+<li><strong>Why 720p beat 1080p.</strong> In our measured 1,200 kbit/s test, 720p scored higher PSNR (33.23 vs 32.74 dB) and higher SSIM (0.9625 vs 0.9567) than 1080p, <em>even though</em> the 720p clip was upscaled back to 1080p before comparison. Explain in plain language why throwing away pixels before encoding can improve the final 1080p picture.</li>
+<li><strong>1-pass vs 2-pass and mobile hardware encoders.</strong> Why did 1-pass ABR overshoot our 8.0 MB target by +15.8% (9.26 MB) while 2-pass VBR landed at 7.95 MB (−0.6%)? Name two practical ways an Android <code>Transformer</code> app can stay under a strict file-size cap despite single-pass hardware encoders.</li>
+<li><strong>Trim modes &amp; HDR.</strong>
+   (a) A user trims out the first 5 seconds of a 20-second clip (2-second GOP, keyframes at 0, 2, 4, 6 s) because a password appeared on screen at t = 4.5 s. Compare <code>experimentalSetMp4EditListTrimEnabled(true)</code> vs <code>experimentalSetTrimOptimizationEnabled(true)</code> for this case: which one is safe, and why is it still much faster than a full re-encode?
+   (b) Why should a general-purpose H.264 compressor set <code>Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL</code>?</li>
+</ol>
+<hr />
+<h2 id="10-further-reading">10. Further reading</h2>
+<ul>
+<li><a href="https://developer.android.com/media/media3/transformer">Jetpack Media3 Transformer overview</a> — architecture, API 23+ support, and pipeline design.</li>
+<li><a href="https://developer.android.com/media/media3/transformer/getting-started">Media3 Transformer: Getting started</a> — dependencies, <code>Transformer.Builder</code>, progress polling, and demo app pointers.</li>
+<li><a href="https://developer.android.com/media/media3/transformer/transformations">Media3 Transformer: Transformations</a> — transmuxing, <code>ClippingConfiguration</code>, MP4 edit lists, trim optimization, and effects.</li>
+<li><a href="https://developer.android.com/media/media3/transformer/composition">Media3 Transformer: Composition</a> — <code>EditedMediaItemSequence</code>, multi-track timelines, and HDR modes.</li>
+<li><a href="https://developer.android.com/media/media3/transformer/customization">Media3 Transformer: Customization</a> — <code>DefaultEncoderFactory</code>, fallback behavior, and <code>VideoEncoderSettings</code>.</li>
+<li><a href="https://developer.android.com/jetpack/androidx/releases/media3">Jetpack Media3 release notes</a> — current stable version (1.11.2) and changelog.</li>
+<li><a href="https://github.com/androidx/media/tree/release/demos/transformer">AndroidX Media3 Transformer demo app (GitHub)</a> — full reference implementation of <code>TransformerActivity</code>.</li>
+<li><a href="https://developer.apple.com/documentation/avfoundation/avassetexportsession">Apple: <code>AVAssetExportSession</code></a> &amp; <a href="https://developer.apple.com/documentation/avfoundation/avassetexportsession/filelengthlimit"><code>fileLengthLimit</code></a> — iOS preset-based export and size limits.</li>
+<li><a href="https://developer.apple.com/documentation/avfoundation/avassetwriter">Apple: <code>AVAssetWriter</code></a> — iOS explicit bitrate and compression-properties control.</li>
+<li><a href="https://trac.ffmpeg.org/wiki/Encode/H.264">FFmpeg H.264 Encoding Guide</a> — authoritative reference for CRF vs 2-pass target-size encoding.</li>
+</ul>
+<hr />
+<section class="answer-key" id="answers"><h2 id="answer-key">Answer key</h2>
+<ol>
+<li><strong>(a)</strong> Usable bits = <code>10,000,000 × 8 × (1 − 0.08) = 73,600,000 bits</code>. Divide by 30 s → <strong><code>R_total = 2,453 kbit/s</code></strong>. Subtract 128 kbit/s AAC audio → <strong><code>R_video = 2,325 kbit/s</code></strong>.
+   <strong>(b)</strong> At 1080p 30 fps (<code>62,208,000 px/s</code>): <code>BPP = 2,325,000 / 62,208,000 = 0.0374</code>, which is <strong>below</strong> the 0.042 H.264 floor. At 720p 30 fps (<code>27,648,000 px/s</code>): <code>BPP = 2,325,000 / 27,648,000 = 0.0841 ≥ 0.042</code>. <code>BitrateBudget</code> should downscale to <strong>720p</strong> (using <code>Presentation.createForShortSide(720)</code>).</li>
+<li>Encoding 1080p at 1,200 kbit/s gives only <strong>0.0193 bits per pixel</strong>—2.25× as many pixels to compress with the same bit budget as 720p. To stay within 1,200 kbit/s, the encoder must quantize aggressively (high QP), introducing heavy blocking, ringing, and smeared motion across the whole frame. Downscaling cleanly to 720p first gives the encoder <strong>0.0434 BPP</strong> so it preserves clean edges and textures; the mild softness from bicubic upscaling back to 1080p causes less error than severe quantization artifacts.</li>
+<li>Our 10-second clip started with 5 seconds of moderate complexity and jumped to 5 seconds of high-detail fractal motion. In <strong>1-pass ABR</strong>, the encoder did not know the hard second half was coming, so it spent its early budget loosely and could not pull the average back down once complexity spiked (+15.8% overshoot). <strong>2-pass VBR</strong> analyzed the entire clip in pass 1 and allocated bits across both halves upfront (−0.6%). On Android with single-pass hardware encoders, you can stay under a strict cap by: (1) reserving a <strong>6–10% safety margin</strong> in your bitrate calculation, (2) requesting <strong><code>BITRATE_MODE_CBR</code></strong> instead of VBR, and/or (3) checking <code>ExportResult.fileSizeBytes</code> and running a single <strong>adaptive retry</strong> with scaled-down bitrate if the first pass exceeded the cap.</li>
+<li><strong>(a)</strong> <strong><code>experimentalSetTrimOptimizationEnabled(true)</code></strong> is the safe choice. <code>experimentalSetMp4EditListTrimEnabled(true)</code> keeps the compressed frames from the previous keyframe at <strong>4.0 s</strong> (including the password at <strong>4.5 s</strong>!) physically inside the MP4 file and only asks players to skip them—a serious privacy leak. Trim optimization decodes and re-encodes only the partial GOP from <strong>5.0 s to 6.0 s</strong> (permanently removing t = 4.5 s) and then <strong>transmuxes</strong> the remaining 6.0→15.0 s directly, which is why it measured <strong>6.0× faster</strong> (0.98 s vs 5.84 s) than a full re-encode.
+   <strong>(b)</strong> Modern phones often record 10-bit HLG/HDR10 (BT.2020) video. Exporting it as 8-bit SDR H.264 without tone-mapping produces washed-out, grey colors on SDR displays. <code>HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL</code> converts HDR to BT.709 SDR in Media3's OpenGL pipeline with the widest device compatibility and most consistent look across Android OEMs.</li>
+</ol></section>
+    <div class="pager"><a href="week-12.html">← Week 12: MediaExtractor + MediaMuxer: remuxing &amp; the Media Inspector</a><span></span></div>
+  </article>
+</div>
+<footer class="site">Prepared for Arunkumar Maniam Rajan · Built 2026-12-28 ·
+Progress checkmarks are stored only in this browser (localStorage).</footer></body></html>
